@@ -1,0 +1,198 @@
+# Decisions
+
+Status: D1 and D3 to D10 settled at checkpoint C0 on 2026-12-26. D2 was resolved at
+the same checkpoint. The evidence for each decision is in `research-notes.md`.
+
+Development spend cap for M0 to M7 model runs: **$75 total**, set at C0. Spend is reported at every
+checkpoint. With this cap, M3 backtests may cover 1 or 2 repos, and M4 may get fewer repeats; any
+batch whose estimate exceeds the remaining budget stops at C3.
+
+## D1. Agent runner: the Claude Agent SDK, with no seeding
+
+- **Context:** The runner needs per-run model choice, turn and cost limits, tool limits, a working
+  directory, usage reporting and cancellation.
+- **Decision:**
+  - Use `@anthropic-ai/claude-agent-sdk` `query()` with `model`, `maxTurns`, `maxBudgetUsd`,
+    `allowedTools`, `cwd`, `abortController` and `settingSources: []`, so no user settings leak
+    into worlds.
+  - Read `usage` and `total_cost_usd` from the result message.
+  - The SDK has no seed or temperature control. So "common random numbers" means an identical
+    model, prompt, budget and cache prefix per pair, and the A/A noise floor (D7) carries the
+    statistical load.
+- **Rejected:**
+  - A hand-written Messages API loop: more code, and it loses the built-in coding tools.
+  - Managed Agents: hosted sandboxes cannot see local worlds cheaply, and they add session-runtime
+    billing.
+- **Evidence:** the Agent SDK TypeScript reference (summarized page). Confirm the option names
+  against the installed package's `.d.ts` at M1.
+
+## D2. Credentials and billing: a personal Anthropic API account
+
+- **Context:** This machine's Claude Code runs on Amazon Bedrock, which is not Foresight's account.
+  Foresight is a personal project.
+- **Decision (C0):** Foresight's model runs use a personal first-party Anthropic API
+  account (`ant auth login`, or `ANTHROPIC_API_KEY`), never the Bedrock setup on this machine.
+  The confirmed first-party prices in `research-notes.md` apply. The runner must not inherit
+  the Bedrock environment variables used by Claude Code here, so worlds run with an explicit
+  `env`.
+- **Rejected:** the machine's Bedrock setup.
+
+## D3. Sandbox: sandbox-runtime first, Docker as the fallback
+
+- **Context:** Runs need network denied apart from a package-registry allow-list, on macOS and
+  Linux.
+- **Decision:**
+  - Use `srt` (Seatbelt on macOS, bubblewrap on Linux), with `network.allowedDomains` set to the
+    registry hosts only, writes limited to the world fork, and the oracle folder in `denyWrite`.
+  - Fall back to Docker with `--network none` plus a registry proxy. Docker 29.5.2 runs here
+    under colima.
+- **Rejected:** no isolation, because agents edit tests and read outside their tree.
+- **Evidence:** the sandbox-runtime README. Not yet installed here. The M1 acceptance test is
+  "curl fails inside the sandbox".
+
+## D4. Forking worlds: fork the source tree only, share dependencies read-only
+
+- **Context:** On this Mac, a per-file APFS clone of a 20,200-file tree took 5.0 to 6.3 s, which
+  misses the brief's < 5 s target. Plain copy took 6.4 to 6.6 s. File count dominates, and
+  `node_modules` is most of the files.
+- **Decision:**
+  - A world fork clones only the tracked source.
+  - Dependencies come from one read-only install per world build, mounted or symlinked in and
+    write-denied by the sandbox.
+  - M1 also measures `clonefile(2)` on a whole directory and `git worktree add`, then picks the
+    fastest that passes the < 5 s test.
+- **Rejected:** a full copy per run (too slow), and `docker commit` per run (slow, and macOS
+  needs a VM).
+- **Note:** GNU `cp` is first on PATH here, so the code must call `/bin/cp` or the syscall.
+
+## D5. Forecast matching and horizon
+
+- **Context:** SWE-Future matched forecasts with a lexical retrieval score plus human 3-tier
+  validation (strong, related, rejected) at 83.1% agreement, over a 6-month window. The brief
+  proposes embeddings plus an LLM judge over 90 days.
+- **Decision:**
+  - Keep the embeddings plus LLM-judge pipeline, but grade it in SWE-Future's three tiers.
+  - Validate it on the human-labelled pairs. Count only "strong" as a hit, and report "related"
+    separately.
+  - Run the backtest at both 90 and 180 days and report each.
+  - Comparisons to SWE-Future's 58.1% use the 180-day number.
+- **Rejected:** human-only matching, which does not scale to 12 cutoffs times 3 repos.
+
+## D6. Co-change rules: thresholds come from the backtest, not the brief
+
+- **Context:** The paper's 70% top-3 rate counts only queries where ROSE made a suggestion
+  (66%), so it is about 46% overall. The paper did not use support 3 and confidence 0.3.
+- **Decision:** Start from support 3 and confidence 0.3 as defaults, and tune them per repo in
+  `tm backtest`. Always report both the conditional and the overall hit rates. Keep the 90 to
+  180-day training window, which is confirmed.
+
+## D7. Noise floor: at least 10 A/A runs, paired and clustered
+
+- **Context:** Measure First found most agent loops accept a change after one run, and a 5-run
+  test has low power. Miller found clustering can triple standard errors.
+- **Decision:** `tm noise` does at least 10 paired A/A runs. All comparisons are paired, with a
+  bootstrap clustered by ticket. The report states the detectable effect size, and
+  "inconclusive" remains a valid verdict.
+
+## D8. Twin certification: Learn then Test on the conditional risk
+
+- **Context:** The target is the disagreement rate *among gates the Twin would proceed on*. That
+  is the conditional guarantee Trust or Escalate proves.
+- **Decision (procedure for each gate type, blind labels only):**
+  1. Use a threshold grid lambda_1 > lambda_2 > ... > lambda_m, ordered strict to loose.
+  2. For each lambda_j, take the n_j blind labels with combined score >= lambda_j, and count k_j
+     disagreements among them.
+  3. Compute the p-value p_j = BinomCDF(k_j; n_j, alpha). H0_j is: risk > alpha.
+  4. Use fixed-sequence testing. Walk from strict to loose, reject while p_j <= delta, and stop
+     at the first failure. The certified set is every lambda rejected before that stop.
+  5. Within the certified set, pick the lambda that minimizes 10 * wrong-proceed + 1 *
+     needless-ask on the calibration data (Chow).
+  6. If n_j is too small to ever reject (fewer than 59 clean labels at 5%, or 149 at 2%), there
+     is no certification and the answer is `ask`.
+  7. Exchangeability can break as my standards drift, so the betting confidence
+     sequence and CUSUM (6.7) act as alarms. Either one demotes, and re-certification uses fresh
+     labels.
+- **Rejected:** Conformal Alignment's Benjamini-Hochberg selection, because it selects among
+  outputs rather than calibrating one threshold.
+
+## D9. The Twin's hard boundary stays in code
+
+- **Context:** Anthropic reports a 17% false-negative rate for its own auto-mode classifier on
+  real overeager actions.
+- **Decision:** `twin/policy.ts` holds a frozen allow-list. Never-eligible types return `ask`
+  before any engine runs. The forged-input suite from 6.2 is a required test.
+
+## D10. Positioning: no competitor found, low confidence
+
+- **Context:** A first search found nothing that does both forecasting and design
+  simulation. But that search also wrongly concluded that SWE-Future does not exist.
+- **Decision:** Treat the claim as unproven. Repeat a careful search, checked by hand,
+  before any public write-up. It does not block M1.
+
+## D11. Ledger hash covers the whole event, not just the payload
+
+- **Context:** The brief (4.1) sets `hash = sha256(prevHash + canonicalJSON(payload))`. A demo at M1 relabelled an
+  event's `kind` from `twin.decision` to `human.decision` and backdated its `ts`, and `verify` still returned ok.
+  That is the 6.9 threat "the orchestrator falsely claims the Twin said proceed".
+- **Decision (M1):** `hash = sha256(prevHash + canonicalJSON({ id, ts, kind, payload }))`.
+  Code: `packages/core/src/ledger.ts` (`eventHash`). Tests: `packages/core/test/ledger.test.ts` ("D11: detects an
+  edited kind field", "... ts field").
+- **Known limits:** a hash chain alone cannot detect truncation of the last lines; that needs an externally stored
+  head hash, planned with signed Twin events at M7. Single writer assumed.
+
+## D12. pnpm 10 and TypeScript 6, because this Mac kills ad-hoc-signed native binaries
+
+- **Context:** pnpm 12.31.0 and TypeScript 7.1.2 ship only native binaries, ad-hoc signed (no Developer ID), and
+  macOS on this machine SIGKILLs them at launch (exit 137). Developer-ID signed binaries run (the Agent SDK's
+  bundled `claude`, TeamIdentifier Q6L2SF6YDW).
+- **Decision (C2):** pnpm 10.34.10 (pure JS `bin/pnpm.cjs`) and TypeScript 6.0.3 (pure JS). Pinned exactly.
+- **Rejected:** re-signing the binaries or clearing their attributes: it bypasses a managed-machine policy.
+- **Rule going forward:** before adding a dependency with platform binaries, check `codesign -dv` and that it launches.
+
+## D13. Sandbox facts found at M1 (srt 0.0.84 on macOS)
+
+- `srt` refuses an incomplete settings file (`network.deniedDomains` is required) rather than using defaults: fails
+  closed. Pinned by `packages/sandbox/src/srt.ts`.
+- `srt` passes the host environment into the sandbox, including `CLAUDE_CODE_USE_BEDROCK` and `AWS_PROFILE`. So every
+  child process starts from `childEnv()` (`packages/core/src/env.ts`), an allow-list, and a test proves no Bedrock or
+  AWS variable reaches the sandbox.
+- `srt` creates a unix socket under `TMPDIR`; macOS caps socket paths at 104 bytes, so extra variables (such as a
+  per-world `TMPDIR`) go to the sandboxed command via `/usr/bin/env`, never to `srt` itself.
+- Measured fork methods on a 20,200-file world (200 source + 20,000 dependency files), 3 runs each
+  (`packages/sandbox/test/fork-bench.test.ts`): source clone + shared `node_modules` symlink 231 / 461 / 266 ms
+  (chosen, D4); full `/bin/cp -c -R` 8,253 / 9,601 / 9,854 ms (fails < 5 s); `git worktree add` 133 / 372 / 109 ms
+  (rejected: a worktree writes into the snapshot's `.git` and lets a fork list other forks).
+- Not measured: `clonefile(2)` on a whole directory, which needs a native call Node does not expose.
+
+## D14. Bootstrap undercovers with few or skewed tickets: the M4 analyzer must handle it
+
+- **Context:** M1 acceptance (`packages/stats/test/acceptance-bootstrap.test.ts`, 1,000 seeds, nominal 95%):
+  BCa 0.952 and percentile 0.954 on 60 normal clusters (pass); but on 60 lognormal clusters BCa 0.920 and percentile
+  0.921, and at 10 normal clusters (the golden fixture's size) BCa 0.909 and percentile 0.911.
+- **Decision:** M1 accepts the bootstrap for well-sized data and records the gap. The M4 analyzer must not rely on a
+  plain cluster bootstrap with about 10 tickets of skewed costs. Candidates to evaluate at M4, test-first: the
+  bootstrap-t (studentized), analysis on a log-cost scale, or a t-based cluster interval with a small-sample
+  correction. Until then a "winner" verdict near the margin must be treated as inconclusive.
+
+## Note on D1 (checked against the installed SDK at M1)
+
+- Option names `model`, `maxTurns`, `maxBudgetUsd`, `allowedTools`, `cwd`, `abortController`, `settingSources`,
+  `env`, `permissionMode` (`dontAsk` exists), `systemPrompt` are confirmed in `@anthropic-ai/claude-agent-sdk`
+  0.3.358 `sdk.d.ts`.
+- `result.usage` covers the main loop only; `result.modelUsage` covers every model call, so the runner uses it.
+- `query()` has no option to choose the 1-hour cache TTL; usage reports 5-minute and 1-hour writes separately. The
+  cost model prices cache writes at the 1-hour rate (conservative). Revisit at M5 with real cassettes.
+
+## D15. Drift alarm = betting CS OR CUSUM; hashed acceptance tests
+
+- **Context:** The betting confidence sequence bounds the average disagreement since the start, so alone it detected a
+  0.01 to 0.10 shift within 2,000 steps in only 13/300 seeds. Brief 6.7 already pairs it with CUSUM "for sudden shifts"
+  and demotes when "either one" crosses.
+- **Decision:** The drift alarm is CS OR CUSUM. Measured (`acceptance-sequential.test.ts`): fired 300/300 after the
+  shift, false alarms 14/1000 over 1,000 steps at p = 0.01. The CS keeps its job as the anytime-valid bound:
+  time-uniform misses 4, 26, 35 per 1,000 seeds at p = 0.02, 0.1, 0.5; width 0.165 (p = 0.5) and 0.104 (p = 0.1) at t = 500.
+- **Process decision:** during M1 the test bars kept drifting down while the code was written (80% for 95%, 0.93 for
+  0.94, 200 seeds for 1,000), and the first BCa was broken twice (coverage 0.124, then an inflated 0.983 from an
+  `erfc`/Phi mix-up). From now on, acceptance tests are written first, hashed in `docs/acceptance.sha256`, and only
+  changed on purpose; check with `shasum -a 256 -c docs/acceptance.sha256`.
+

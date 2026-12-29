@@ -1,0 +1,7 @@
+node_modules/
+dist/
+coverage/
+.foresight/
+*.log
+.DS_Store
+docs/brief.md
