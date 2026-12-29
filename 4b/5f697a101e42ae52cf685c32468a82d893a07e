@@ -1,0 +1,42 @@
+packages/core/test/env.test.ts
+  s_587d59a3426547::t_9d29b448c03b43 50
+  s_587d59a3426547::t_f2dc9468b57243 2,34-49,51-56
+  s_587d59a3426547::t_8d4a0aa3cf6a97 57
+docs/decisions.md
+  s_587d59a3426547::t_012a7c61467af3 292-310
+packages/runner/test/runner.test.ts
+  s_587d59a3426547::t_ea398d8a68849d 90-109
+docs/acceptance.sha256
+  s_587d59a3426547::t_19b5db8a9542dd 22
+scripts/leak-scan.test.ts
+  s_587d59a3426547::t_bef361c25251d0 1-64
+scripts/leak-scan.mjs
+  s_587d59a3426547::t_7400a82812eaac 1-115
+packages/core/src/env.ts
+  s_587d59a3426547::t_6aaf445c5e0ff1 12,14-17,25-37
+  s_587d59a3426547::t_de0ae9229e3928 24
+packages/timemachine/src/model.ts
+  s_587d59a3426547::t_19b5db8a9542dd 17,48-49,52-53,63,74-75
+packages/runner/src/run.ts
+  s_587d59a3426547::t_ea398d8a68849d 5-6,14,38-39,63-64,81
+package.json
+  s_587d59a3426547::t_dd4d47f377085b 11-12
+packages/timemachine/test/acceptance-forecast-fixture.test.ts
+  s_587d59a3426547::t_19b5db8a9542dd 5-6,20-21,36,47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4b5f697a101e42ae52cf685c32468a82d893a07e",
+  "prompts": {},
+  "sessions": {
+    "s_587d59a3426547": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "71e5db08-1594-466b-8c6e-f248b26a100c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ayush Agrawal <355318651+ayushagra63@users.noreply.github.com>"
+    }
+  }
+}
