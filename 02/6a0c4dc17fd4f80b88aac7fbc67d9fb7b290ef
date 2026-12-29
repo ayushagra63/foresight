@@ -1,0 +1,68 @@
+packages/runner/src/run.ts
+  s_587d59a3426547::t_9988b3f77a143b 27-28
+  s_587d59a3426547::t_bc5d256e25c8c1 81
+packages/history/package.json
+  s_587d59a3426547::t_075ca973898371 1-16
+packages/timemachine/package.json
+  s_587d59a3426547::t_075ca973898371 1-19
+packages/timemachine/test/acceptance-forecast.test.ts
+  s_587d59a3426547::t_229e603cdc3d3f 87
+  s_587d59a3426547::t_2865a0b8fd7e30 1-69,71-86,88-245,247-421
+  s_587d59a3426547::t_c6d8da689f555b 70,246
+packages/history/test/acceptance-history.test.ts
+  s_587d59a3426547::t_44013bedcff969 80
+  s_587d59a3426547::t_37d5c2ed9cd469 1-79,81-245
+packages/timemachine/src/neutral.ts
+  s_587d59a3426547::t_31d095a29d405e 1-55
+packages/timemachine/src/model.ts
+  s_587d59a3426547::t_68e1ab85bfee42 1-14,17,19-108
+  s_587d59a3426547::t_9341813678be51 15-16,18
+packages/timemachine/src/backtest.ts
+  s_587d59a3426547::t_0dcfbc2c7d0cea 1-263
+packages/timemachine/src/index.ts
+  s_587d59a3426547::t_5002a7177143dd 1-5
+packages/history/src/mine.ts
+  s_587d59a3426547::t_78e92029acfe5c 1-116,123,125-277
+  s_587d59a3426547::t_a9edbafd818154 117-122,124
+docs/acceptance.sha256
+  s_587d59a3426547::t_229e603cdc3d3f 22
+  s_587d59a3426547::t_d8471b891c8fff 20-21
+packages/history/src/index.ts
+  s_587d59a3426547::t_a8d1092b556ef2 1-3
+packages/runner/test/runner.test.ts
+  s_587d59a3426547::t_e8dbde86266e98 83-88
+packages/timemachine/tsconfig.json
+  s_587d59a3426547::t_075ca973898371 1-4
+packages/history/src/area.ts
+  s_587d59a3426547::t_a5b2c762d57bf9 1-144
+packages/history/tsconfig.json
+  s_587d59a3426547::t_075ca973898371 1-4
+packages/history/src/families.ts
+  s_587d59a3426547::t_e7f7436d3c17e7 1-63
+packages/timemachine/src/forecaster.ts
+  s_587d59a3426547::t_d75a03449c56ff 1-245
+packages/timemachine/src/match.ts
+  s_587d59a3426547::t_8c0be7ec711bc6 1-120
+docs/decisions.md
+  s_587d59a3426547::t_3780f7db761837 264-291
+packages/timemachine/test/acceptance-forecast-fixture.test.ts
+  s_587d59a3426547::t_a0e94b4f2ca9bd 1-51
+pnpm-lock.yaml
+  s_587d59a3426547::t_270f5637b0c18d 1-1714
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "026a0c4dc17fd4f80b88aac7fbc67d9fb7b290ef",
+  "prompts": {},
+  "sessions": {
+    "s_587d59a3426547": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "71e5db08-1594-466b-8c6e-f248b26a100c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ayush Agrawal <ayush.agr6394@gmail.com>"
+    }
+  }
+}
