@@ -288,3 +288,22 @@ batch whose estimate exceeds the remaining budget stops at C3.
   anchors, so expect to refine it per repo.
 - **Process note:** the hashed `acceptance-forecast.test.ts` had a setup bug (`git tag -a` without a committer
   identity). It was fixed and re-hashed on 2026-12-29 before any implementation passed it; no assertion changed.
+
+## D19. Users pay through their own agent; development may use this machine's sign-in (2026-12-29)
+
+- **Users:** a Foresight run signs in the way the user's own Claude Code does (subscription login, API key, or a
+  cloud provider). No Foresight key is needed, and a user's runs never cost the author anything. An explicit
+  `apiKey` remains optional (the old D2 mode, which inherits nothing from the host).
+- **What an inherited run gets:** only sign-in and model-mapping variables (`agentAuthEnv` in `core/env.ts`).
+  Telemetry, OpenTelemetry exporters, session ids and unrelated tokens are never forwarded, and telemetry is
+  switched off in the child. `settingSources` stays empty. Worlds and sandboxed commands never get credentials.
+- **Models are aliases** (`opus` for the forecaster, `sonnet` for the judge), so the user's provider maps them to its own
+  ids; no provider-specific model id lives in the code.
+- **Development (changes D2):** I allowed development and test runs to use this machine's existing
+  sign-in. Condition: nothing about that setup or its owner may enter this public repo. This is enforced by
+  `scripts/leak-scan.mjs`: generic patterns in the repo, private patterns in a file outside it, run by local
+  pre-commit, commit-msg and pre-push hooks and by `pnpm leak-scan`.
+- **First live M3 result (fixture, $0.54):** 14 world-neutral tickets in 8 families. F1 was a strong match. F4 got only
+  "related" (forecast: "Show due dates in the requesting user's time zone"). F2 had no match (closest: "Sort by
+  priority, and by updatedAt"). The acceptance bar is unchanged; the recording is kept outside the repo until it
+  passes, so the default suite stays green.

@@ -87,8 +87,26 @@ describe("runAgent", () => {
     expect(seen.options!.allowedTools).toEqual([]);
   });
 
-  it("refuses to run without a personal API key (D2)", async () => {
-    await expect(runAgent({ ...base(), apiKey: "" }, { query: fakeQuery([result()]) })).rejects.toThrow(/API key/);
+  it("without a key, signs in like the host's Claude Code: provider variables only, telemetry off (D19)", async () => {
+    const seen: { options?: Record<string, unknown>; prompt?: string } = {};
+    const hostEnv = {
+      PATH: "/usr/bin", HOME: "/Users/x", CLAUDE_CODE_USE_BEDROCK: "1", AWS_PROFILE: "p", AWS_REGION: "r",
+      ANTHROPIC_DEFAULT_OPUS_MODEL: "m", OTEL_EXPORTER_OTLP_ENDPOINT: "https://collector.invalid", CLAUDE_CODE_ENABLE_TELEMETRY: "1", GITHUB_TOKEN: "g",
+    };
+    const { apiKey: _drop, ...noKey } = base();
+    await runAgent(noKey, { query: fakeQuery([result()], seen), hostEnv });
+    const env = seen.options!.env as Record<string, string>;
+    expect(env).toMatchObject({ CLAUDE_CODE_USE_BEDROCK: "1", AWS_PROFILE: "p", AWS_REGION: "r", ANTHROPIC_DEFAULT_OPUS_MODEL: "m", HOME: "/Users/x", DISABLE_TELEMETRY: "1" });
+    for (const k of Object.keys(env)) expect(k).not.toMatch(/OTEL|ENABLE_TELEMETRY|GITHUB/);
+    expect(seen.options!.settingSources).toEqual([]);
+  });
+
+  it("with an explicit key, nothing from the host's sign-in is inherited (D2 mode)", async () => {
+    const seen: { options?: Record<string, unknown>; prompt?: string } = {};
+    await runAgent(base(), { query: fakeQuery([result()], seen), hostEnv: { PATH: "/usr/bin", CLAUDE_CODE_USE_BEDROCK: "1", AWS_PROFILE: "p" } });
+    const env = seen.options!.env as Record<string, string>;
+    expect(env.ANTHROPIC_API_KEY).toBe("sk-ant-personal-test");
+    expect(Object.keys(env).some((k) => /BEDROCK|AWS/.test(k))).toBe(false);
   });
 
   it.each([

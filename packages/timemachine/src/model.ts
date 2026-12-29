@@ -14,7 +14,7 @@ export interface ForecastModel { complete(req: ModelRequest): Promise<ModelRespo
 export class CassetteMissError extends Error {
   readonly key: string;
   constructor(key: string, dir: string) {
-    super(`cassette miss ${key} in ${dir}: record it with a live model (FORESIGHT_LIVE=1 and a personal key, D2)`);
+    super(`cassette miss ${key} in ${dir}: record it with a live model (FORESIGHT_LIVE=1, D19)`);
     this.key = key;
     this.name = "CassetteMissError";
   }
@@ -45,10 +45,12 @@ export function foresightHome(env: Record<string, string | undefined> = process.
   return env.FORESIGHT_HOME ?? env.CLAUDE_PLUGIN_DATA ?? join(homedir(), ".foresight");
 }
 
-export const DEFAULT_MODELS = { forecaster: "claude-opus-5-6", judge: "claude-sonnet-5-6" } as const;
+// Aliases, so the host's provider maps them to its own model ids (D19); no provider-specific id lives in code.
+export const DEFAULT_MODELS = { forecaster: "opus", judge: "sonnet" } as const;
 
 export interface AgentModelOptions {
-  apiKey: string;
+  /** Omit to sign in the way the host's Claude Code does (D19). */
+  apiKey?: string;
   role: "forecaster" | "judge" | string;
   model?: string;
   maxBudgetUsd: number;
@@ -58,7 +60,7 @@ export interface AgentModelOptions {
   timeoutMs?: number;
 }
 
-/** A live single-shot call through the runner (Agent SDK, no tools, empty cwd, explicit env). */
+/** A live single-shot call through the runner (Agent SDK, no tools, empty cwd, explicit env, telemetry off). */
 export function agentModel(o: AgentModelOptions): ForecastModel {
   const model = o.model ?? (DEFAULT_MODELS as Record<string, string>)[o.role] ?? DEFAULT_MODELS.forecaster;
   return {
@@ -69,7 +71,8 @@ export function agentModel(o: AgentModelOptions): ForecastModel {
       const r = await runAgent(
         {
           cwd, role: o.role, model, prompt: req.prompt, systemPrompt: req.system, tools: [], maxTurns: 1,
-          maxBudgetUsd: o.maxBudgetUsd, transcriptPath, apiKey: o.apiKey, cacheKey: key,
+          maxBudgetUsd: o.maxBudgetUsd, transcriptPath, cacheKey: key,
+          ...(o.apiKey ? { apiKey: o.apiKey } : {}),
           ...(o.ledgerPath ? { ledgerPath: o.ledgerPath } : {}),
           ...(o.timeoutMs ? { timeoutMs: o.timeoutMs } : {}),
         },

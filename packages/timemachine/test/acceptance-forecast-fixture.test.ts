@@ -2,8 +2,8 @@
 // Hashed in docs/acceptance.sha256; change it only on purpose, then re-hash.
 //
 // Needs real model output. It replays fixtures/todo-app/cassettes/m3-forecast/ when that exists; with
-// FORESIGHT_LIVE=1 and a personal ANTHROPIC_API_KEY (D2) it records the cassette first. With neither, it is
-// skipped and reported as pending, never passed.
+// FORESIGHT_LIVE=1 it records the cassette first, signed in like the host's Claude Code (D19) or with
+// ANTHROPIC_API_KEY if set. With neither, it is skipped and reported as pending, never passed.
 
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -17,7 +17,8 @@ import { agentModel, cassetteModel, designSpecificIdentifiers, forecast, llmJudg
 const FIX = join(dirname(fileURLToPath(import.meta.url)), "../../../fixtures/todo-app");
 const CASSETTE = join(FIX, "cassettes/m3-forecast");
 const LIVE = process.env.FORESIGHT_LIVE === "1";
-const ready = existsSync(CASSETTE) || (LIVE && !!process.env.ANTHROPIC_API_KEY);
+const KEY = process.env.ANTHROPIC_API_KEY ? { apiKey: process.env.ANTHROPIC_API_KEY } : {};
+const ready = existsSync(CASSETTE) || LIVE;
 const tmp = mkdtempSync(join(tmpdir(), "fs-m3-live-"));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 
@@ -32,7 +33,7 @@ describe("M3 forecaster on the golden fixture", () => {
     const profile = areaProfile(h, [...new Set([...changedFiles(a), ...changedFiles(b)])]);
     const prior = familyPrior(h, profile, { horizonDays: 90 });
     const designIds = designSpecificIdentifiers(repo, { A: a, B: b }, JSON.stringify(t0));
-    const inner = LIVE ? agentModel({ apiKey: process.env.ANTHROPIC_API_KEY!, role: "forecaster", maxBudgetUsd: 2 }) : undefined;
+    const inner = LIVE ? agentModel({ ...KEY, role: "forecaster", maxBudgetUsd: 2 }) : undefined;
     const model = cassetteModel(CASSETTE, inner);
 
     const f = await forecast({ profile, prior, change: { ticket: { title: t0.title, story: t0.story, acceptance: t0.acceptance }, patches: { A: a, B: b } }, model, designIds });
@@ -43,7 +44,7 @@ describe("M3 forecaster on the golden fixture", () => {
     expect(f.calibrated).toBe(false);
     for (const t of f.tickets) for (const id of designIds) expect(JSON.stringify(t)).not.toMatch(new RegExp(`\\b${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`));
 
-    const judge = llmJudge(cassetteModel(CASSETTE, LIVE ? agentModel({ apiKey: process.env.ANTHROPIC_API_KEY!, role: "judge", maxBudgetUsd: 1 }) : undefined));
+    const judge = llmJudge(cassetteModel(CASSETTE, LIVE ? agentModel({ ...KEY, role: "judge", maxBudgetUsd: 1 }) : undefined));
     const truth = ["F1", "F2", "F4"].map((id) => JSON.parse(readFileSync(join(FIX, `tickets/${id}.json`), "utf8")));
     const m = await matchForecasts(f.tickets, truth.map((t) => ({ id: t.id, subject: t.title, body: [t.story, ...t.acceptance].join("\n"), files: [] })), judge);
     for (const t of truth) expect(m.find((x) => x.realId === t.id)?.tier, `${t.id} "${t.title}"`).toBe("strong");

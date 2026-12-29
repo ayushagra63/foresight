@@ -2,7 +2,8 @@
 // - Option names checked against @anthropic-ai/claude-agent-sdk 0.3.358 sdk.d.ts.
 // - Usage comes from result.modelUsage (every model the run called, nested agents
 //   included); result.usage covers the main loop only.
-// - The environment is explicit: childEnv() plus the personal API key (D2).
+// - The environment is explicit. With apiKey: childEnv() plus that key only (D2 mode). Without: the host's
+//   Claude Code sign-in variables and nothing else, telemetry off (D19), so users pay through their own agent.
 // - The shared repo context is appended to the system prompt (the stable,
 //   cacheable prefix); the ticket text is the user prompt, after it.
 
@@ -10,7 +11,7 @@ import { createHash } from "node:crypto";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { query as sdkQuery } from "@anthropic-ai/claude-agent-sdk";
-import { appendEvent, childEnv } from "@foresight/core";
+import { agentAuthEnv, appendEvent, childEnv } from "@foresight/core";
 import { BudgetGuard, OverBudgetError, type Usage } from "./budget.ts";
 
 export type QueryFn = (p: { prompt: string; options: Record<string, unknown> }) => AsyncIterable<unknown>;
@@ -34,8 +35,8 @@ export interface RunSpec {
   timeoutMs?: number;
   transcriptPath: string;
   ledgerPath?: string;
-  /** Personal first-party key (D2). Never read from the host environment. */
-  apiKey: string;
+  /** Explicit first-party key (D2 mode). Omit to sign in the way the host's Claude Code does (D19). */
+  apiKey?: string;
   cacheKey?: string;
 }
 
@@ -59,8 +60,8 @@ const SUBTYPE: Record<string, ExitReason> = {
 
 interface ModelUsageRow { inputTokens?: number; outputTokens?: number; cacheReadInputTokens?: number; cacheCreationInputTokens?: number }
 
-export async function runAgent(spec: RunSpec, deps: { query?: QueryFn; guard?: BudgetGuard } = {}): Promise<RunResult> {
-  if (!spec.apiKey) throw new Error("runAgent: a personal Anthropic API key is required (D2); Bedrock is never used");
+export async function runAgent(spec: RunSpec, deps: { query?: QueryFn; guard?: BudgetGuard; hostEnv?: Record<string, string | undefined> } = {}): Promise<RunResult> {
+  const host = deps.hostEnv ?? process.env;
   deps.guard?.assertCanRun();
   const query = deps.query ?? (sdkQuery as unknown as QueryFn);
   const maxBudgetUsd = deps.guard ? Math.min(spec.maxBudgetUsd, deps.guard.remainingUsd) : spec.maxBudgetUsd;
@@ -77,7 +78,7 @@ export async function runAgent(spec: RunSpec, deps: { query?: QueryFn; guard?: B
     cwd: spec.cwd,
     abortController,
     settingSources: [],
-    env: childEnv({ ANTHROPIC_API_KEY: spec.apiKey }),
+    env: spec.apiKey ? childEnv({ ANTHROPIC_API_KEY: spec.apiKey }, host) : childEnv(agentAuthEnv(host), host, { agentAuth: true }),
     systemPrompt: spec.systemPrompt ?? { type: "preset", preset: "claude_code", append: spec.contextPrefix ?? "" },
   };
 
