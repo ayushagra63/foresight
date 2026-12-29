@@ -1,0 +1,19 @@
+{
+  "name": "@foresight/timemachine",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@foresight/core": "workspace:*",
+    "@foresight/history": "workspace:*",
+    "@foresight/runner": "workspace:*",
+    "@foresight/stats": "workspace:*",
+    "zod": "4.6.7"
+  }
+}

@@ -80,6 +80,12 @@ describe("runAgent", () => {
     expect(seen.prompt).toBe("Ticket F1: show only overdue todos");
   });
 
+  it("a plain systemPrompt replaces the Claude Code preset (single-shot roles)", async () => {
+    const seen: { options?: Record<string, unknown>; prompt?: string } = {};
+    await runAgent({ ...base(), systemPrompt: "You forecast tickets.", tools: [] }, { query: fakeQuery([result()], seen) });
+    expect(seen.options!.systemPrompt).toBe("You forecast tickets.");
+    expect(seen.options!.allowedTools).toEqual([]);
+  });
 
   it("refuses to run without a personal API key (D2)", async () => {
     await expect(runAgent({ ...base(), apiKey: "" }, { query: fakeQuery([result()]) })).rejects.toThrow(/API key/);

@@ -24,6 +24,8 @@ export interface RunSpec {
   prompt: string;
   /** Stable shared context (repo map, conventions, tool docs). */
   contextPrefix?: string;
+  /** Replaces the Claude Code preset entirely (single-shot roles such as the forecaster and judge). */
+  systemPrompt?: string;
   tools: string[];
   maxTurns: number;
   /** Output-token cap enforced by the runner (the SDK has no such option). */
@@ -76,7 +78,7 @@ export async function runAgent(spec: RunSpec, deps: { query?: QueryFn; guard?: B
     abortController,
     settingSources: [],
     env: childEnv({ ANTHROPIC_API_KEY: spec.apiKey }),
-    systemPrompt: { type: "preset", preset: "claude_code", append: spec.contextPrefix ?? "" },
+    systemPrompt: spec.systemPrompt ?? { type: "preset", preset: "claude_code", append: spec.contextPrefix ?? "" },
   };
 
   mkdirSync(dirname(spec.transcriptPath), { recursive: true });

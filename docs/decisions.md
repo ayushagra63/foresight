@@ -260,3 +260,31 @@ batch whose estimate exceeds the remaining budget stops at C3.
   3. `idea-to-prod`'s entry is `"source": "./"`, the whole repo, so a Foresight folder inside the IdeaToProd repo
      would ship inside the `idea-to-prod` plugin too. A `"source": "github"` entry pointing at a separate Foresight
      repo avoids that, but needs that repo published (a push: RED, separate yes).
+
+## D18. M3 forecaster and backtest design (proposed; points 1 and 2 still open)
+
+- **Retrieval is lexical TF-IDF, not embeddings (changes D5, proposed).** First-party Anthropic has no embeddings
+  API, and another provider would be a new account plus a dependency. SWE-Future itself used lexical retrieval. The
+  judge still grades every candidate pair in three tiers, and only "strong" counts. Candidates per real change:
+  k = 5.
+- **Leakage boundary.** The forecaster's inputs (prompt, system prompt, frozen repo) never contain anything after
+  T0. The acceptance test plants a marker in a later commit's message, file, annotated tag and branch name, and
+  checks every prompt plus every byte and object of each frozen repo. The judge is an evaluator: it sees the real
+  future change, but only after that cutoff's Forecast event is in the ledger (tested).
+- **Freezing:** `git init` plus a fetch of the cutoff's sha by itself (ancestors only), then reflog expiry and
+  removal of FETCH_HEAD and ORIG_HEAD. No tags, remotes or later objects.
+- **Area top-3 is ROSE-style (D6):** for every later commit with 2+ files, each file asks for its top-3 rules; a hit
+  means a partner really changed. Conditional and overall rates are both reported; the banner uses overall.
+- **Prior:** a Poisson rate per family over distinct changes in the area (commits grouped by tracker id), recency
+  weighted (half-life 90 days), with Gamma smoothing of 0.1 pseudo-events, so unseen families stay long-tail. A
+  ticket's p is its family's p divided by the number of tickets in that family (the brief's "split"). The
+  model's rawP is kept and never called calibrated.
+- **Brier calibration is out of sample:** isotonic regression is fit only on cutoffs whose horizon ended before
+  the cutoff being scored. Raw, calibrated and base-rate Brier scores are computed on the same pairs.
+- **Models:** forecaster `claude-opus-5-6` (about $0.12 a forecast at confirmed prices), judge `claude-sonnet-5-6`,
+  both single-shot through the runner with a plain system prompt (new `RunSpec.systemPrompt`), no tools, an empty
+  cwd, and a personal key (D2).
+- **Family classifier:** deterministic keywords plus conventional-commit prefixes. It is tuned against the fixture's
+  anchors, so expect to refine it per repo.
+- **Process note:** the hashed `acceptance-forecast.test.ts` had a setup bug (`git tag -a` without a committer
+  identity). It was fixed and re-hashed on 2026-12-29 before any implementation passed it; no assertion changed.
