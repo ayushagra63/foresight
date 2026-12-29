@@ -1,0 +1,322 @@
+diff --git a/src/app.js b/src/app.js
+index d746a96..cc12f23 100644
+--- a/src/app.js
++++ b/src/app.js
+@@ -2,6 +2,7 @@ import { HttpError } from "./errors.js";
+ import { createRouter } from "./router.js";
+ import { systemClock } from "./clock.js";
+ import { health } from "./routes/health.js";
++import { settingsRoutes } from "./routes/settings.js";
+ import { todoRoutes } from "./routes/todos.js";
+ 
+ // The app is a plain request handler: { method, url, body } in, { status, body } out.
+@@ -10,6 +11,7 @@ export function createApp({ store, clock = systemClock }) {
+   const router = createRouter();
+   router.add("GET", "/health", health);
+   todoRoutes(router, { store, clock });
++  settingsRoutes(router, { store });
+ 
+   return {
+     async handle({ method, url, body }) {
+diff --git a/src/routes/settings.js b/src/routes/settings.js
+new file mode 100644
+index 0000000..c0442fc
+--- /dev/null
++++ b/src/routes/settings.js
+@@ -0,0 +1,20 @@
++import { badRequest } from "../errors.js";
++import { isZone } from "../zones.js";
++
++export const DEFAULT_ZONE = "UTC";
++export const userZone = (store) => store.settings().timeZone ?? DEFAULT_ZONE;
++
++export function settingsRoutes(router, { store }) {
++  router.add("GET", "/settings", () => ({ status: 200, body: { timeZone: userZone(store) } }));
++  router.add("PUT", "/settings", ({ body }) => {
++    if (body === null || typeof body !== "object" || Array.isArray(body)) {
++      throw badRequest("body must be a JSON object");
++    }
++    for (const key of Object.keys(body)) if (key !== "timeZone") throw badRequest(`unknown field: ${key}`);
++    if (typeof body.timeZone !== "string" || !isZone(body.timeZone)) {
++      throw badRequest("timeZone must be an IANA zone name");
++    }
++    store.updateSettings({ timeZone: body.timeZone });
++    return { status: 200, body: { timeZone: userZone(store) } };
++  });
++}
+diff --git a/src/routes/todos.js b/src/routes/todos.js
+index 43b837a..e0cf8ef 100644
+--- a/src/routes/todos.js
++++ b/src/routes/todos.js
+@@ -1,27 +1,40 @@
+ import { badRequest, notFound } from "../errors.js";
+ import { validateNew, validatePatch } from "../validate.js";
++import { formatWall } from "../zones.js";
++import { userZone } from "./settings.js";
+ 
+-// Todos created before due dates existed have no dueDate field.
+-const show = (todo) => ({ ...todo, dueDate: todo.dueDate ?? null });
++// Todos created before due dates existed have no dueDate field. dueLocal is in the user's zone.
++const show = (todo, zone) => ({
++  ...todo,
++  dueDate: todo.dueDate ?? null,
++  dueLocal: todo.dueDate ? formatWall(Date.parse(todo.dueDate), zone) : null,
++});
+ 
+ export function todoRoutes(router, { store, clock }) {
+-  router.add("GET", "/todos", ({ query }) => ({ status: 200, body: listTodos(store.all(), query).map(show) }));
++  router.add("GET", "/todos", ({ query }) => {
++    const zone = userZone(store);
++    return { status: 200, body: listTodos(store.all(), query, zone).map((t) => show(t, zone)) };
++  });
+ 
+   router.add("POST", "/todos", ({ body }) => {
+-    const fields = validateNew(body);
++    const fields = validateNew(body, { zone: userZone(store) });
+     const now = clock().toISOString();
+     const todo = { ...fields, done: false, createdAt: now, updatedAt: now, completedAt: null };
+-    return { status: 201, body: show(store.insert(todo)) };
++    return { status: 201, body: show(store.insert(todo), userZone(store)) };
+   });
+ 
+-  router.add("GET", "/todos/:id", ({ params }) => ({ status: 200, body: show(find(store, params.id)) }));
++  router.add("GET", "/todos/:id", ({ params }) => ({
++    status: 200,
++    body: show(find(store, params.id), userZone(store)),
++  }));
+ 
+   router.add("PATCH", "/todos/:id", ({ params, body }) => {
+     const todo = find(store, params.id);
+-    const changes = validatePatch(body);
++    const changes = validatePatch(body, { zone: userZone(store) });
+     const now = clock().toISOString();
+     if ("done" in changes && changes.done !== todo.done) changes.completedAt = changes.done ? now : null;
+-    return { status: 200, body: show(store.update(todo.id, { ...changes, updatedAt: now })) };
++    const updated = store.update(todo.id, { ...changes, updatedAt: now });
++    return { status: 200, body: show(updated, userZone(store)) };
+   });
+ 
+   router.add("DELETE", "/todos/:id", ({ params }) => {
+@@ -38,13 +51,18 @@ function find(store, rawId) {
+ }
+ 
+ // GET /todos: filters, then sort, then the page.
+-function listTodos(todos, query) {
++function listTodos(todos, query, zone) {
+   let items = todos;
+   const done = query.get("done");
+   if (done !== null) {
+     if (done !== "true" && done !== "false") throw badRequest("done must be true or false");
+     items = items.filter((t) => t.done === (done === "true"));
+   }
++  const dueOn = query.get("dueOn");
++  if (dueOn !== null) {
++    if (!/^\d{4}-\d{2}-\d{2}$/.test(dueOn)) throw badRequest("dueOn must be YYYY-MM-DD");
++    items = items.filter((t) => t.dueDate && formatWall(Date.parse(t.dueDate), zone).slice(0, 10) === dueOn);
++  }
+   const q = query.get("q")?.trim().toLowerCase();
+   if (q) items = items.filter((t) => t.title.toLowerCase().includes(q));
+   const tag = query.get("tag")?.toLowerCase();
+diff --git a/src/store.js b/src/store.js
+index 49db01a..961241b 100644
+--- a/src/store.js
++++ b/src/store.js
+@@ -3,7 +3,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+ // Todos live in memory; with a file, the whole state is loaded at start
+ // and rewritten after every change.
+ export function createStore({ file } = {}) {
+-  let state = { nextId: 1, todos: [] };
++  let state = { nextId: 1, todos: [], settings: {} };
+   if (file && existsSync(file)) state = JSON.parse(readFileSync(file, "utf8"));
+ 
+   const save = () => {
+@@ -15,6 +15,11 @@ export function createStore({ file } = {}) {
+   };
+ 
+   return {
++    settings: () => ({ ...state.settings }),
++    updateSettings(changes) {
++      state.settings = { ...state.settings, ...changes };
++      save();
++    },
+     all: () => [...state.todos],
+     get: (id) => state.todos.find((t) => t.id === id),
+     insert(fields) {
+diff --git a/src/validate.js b/src/validate.js
+index 404159c..96937cf 100644
+--- a/src/validate.js
++++ b/src/validate.js
+@@ -1,7 +1,9 @@
+ import { badRequest } from "./errors.js";
++import { wallToInstant } from "./zones.js";
+ 
+ const PRIORITIES = ["low", "medium", "high"];
+ const MAX_TAGS = 10;
++const WALL = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/;
+ const ISO_WITH_OFFSET = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
+ 
+ // Due dates are kept as UTC ISO strings, which also sort correctly as plain strings.
+@@ -32,26 +34,36 @@ const FIELDS = {
+       return tag.trim();
+     });
+   },
+-  dueDate(value) {
++  // Without an offset, a due date is wall-clock time in the user's zone.
++  dueDate(value, { zone }) {
+     if (value === null) return null;
+-    const date = typeof value === "string" && ISO_WITH_OFFSET.test(value) ? new Date(value) : null;
+-    if (!date || Number.isNaN(date.getTime())) throw badRequest("dueDate must be an ISO date-time with an offset");
++    let date = null;
++    const wall = typeof value === "string" ? WALL.exec(value) : null;
++    if (wall) {
++      const [y, mo, d, h, mi, s = 0] = wall.slice(1).map((x) => (x === undefined ? undefined : Number(x)));
++      const asUtc = new Date(Date.UTC(y, mo - 1, d, h, mi, s));
++      const real = asUtc.getUTCMonth() === mo - 1 && asUtc.getUTCDate() === d && h < 24 && mi < 60;
++      if (real) date = new Date(wallToInstant({ y, mo, d, h, mi, s }, zone));
++    } else if (typeof value === "string" && ISO_WITH_OFFSET.test(value)) {
++      date = new Date(value);
++    }
++    if (!date || Number.isNaN(date.getTime())) throw badRequest("dueDate must be an ISO date-time");
+     return date.toISOString();
+   },
+ };
+ 
+-function check(body, allowed) {
++function check(body, allowed, context) {
+   if (body === null || typeof body !== "object" || Array.isArray(body)) throw badRequest("body must be a JSON object");
+   const out = {};
+   for (const [key, value] of Object.entries(body)) {
+     if (!allowed.includes(key)) throw badRequest(`unknown field: ${key}`);
+-    out[key] = FIELDS[key](value);
++    out[key] = FIELDS[key](value, context);
+   }
+   return out;
+ }
+ 
+-export function validateNew(body) {
+-  const fields = check(body, ["title", "priority", "tags", "dueDate"]);
++export function validateNew(body, context = { zone: "UTC" }) {
++  const fields = check(body, ["title", "priority", "tags", "dueDate"], context);
+   if (!("title" in fields)) throw badRequest("title is required");
+   return {
+     title: fields.title,
+@@ -61,6 +73,6 @@ export function validateNew(body) {
+   };
+ }
+ 
+-export function validatePatch(body) {
+-  return check(body, ["title", "done", "priority", "tags", "dueDate"]);
++export function validatePatch(body, context = { zone: "UTC" }) {
++  return check(body, ["title", "done", "priority", "tags", "dueDate"], context);
+ }
+diff --git a/src/zones.js b/src/zones.js
+new file mode 100644
+index 0000000..c778f68
+--- /dev/null
++++ b/src/zones.js
+@@ -0,0 +1,42 @@
++// Time zone helpers on top of Intl (IANA zone names).
++const pad = (n) => String(n).padStart(2, "0");
++const formats = new Map();
++
++function wallParts(ms, zone) {
++  if (!formats.has(zone)) {
++    formats.set(zone, new Intl.DateTimeFormat("en-US", {
++      timeZone: zone, hourCycle: "h23",
++      year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
++    }));
++  }
++  const parts = Object.fromEntries(formats.get(zone).formatToParts(new Date(ms)).map((p) => [p.type, p.value]));
++  return { y: +parts.year, mo: +parts.month, d: +parts.day, h: +parts.hour, mi: +parts.minute, s: +parts.second };
++}
++
++// The zone's offset from UTC at an instant, in ms.
++function offsetAt(ms, zone) {
++  const p = wallParts(ms, zone);
++  return Date.UTC(p.y, p.mo - 1, p.d, p.h, p.mi, p.s) - (ms - (((ms % 1000) + 1000) % 1000));
++}
++
++export function isZone(zone) {
++  try {
++    new Intl.DateTimeFormat("en-US", { timeZone: zone });
++    return true;
++  } catch {
++    return false;
++  }
++}
++
++/** A wall-clock time in a zone, as epoch ms. */
++export function wallToInstant({ y, mo, d, h, mi, s = 0 }, zone) {
++  const asUtc = Date.UTC(y, mo - 1, d, h, mi, s);
++  const first = asUtc - offsetAt(asUtc, zone);
++  return asUtc - offsetAt(first, zone);
++}
++
++/** "YYYY-MM-DDTHH:mm" in the zone. */
++export function formatWall(ms, zone) {
++  const p = wallParts(ms, zone);
++  return `${p.y}-${pad(p.mo)}-${pad(p.d)}T${pad(p.h)}:${pad(p.mi)}`;
++}
+diff --git a/test/due.test.js b/test/due.test.js
+index d8d1e21..ceaecec 100644
+--- a/test/due.test.js
++++ b/test/due.test.js
+@@ -15,9 +15,9 @@ test("dueDate is stored as a UTC ISO string", async () => {
+   assert.equal((await api.patch("/todos/1", { dueDate: null })).body.dueDate, null);
+ });
+ 
+-test("dueDate needs a date-time with an offset", async () => {
++test("dueDate must be a real ISO date-time", async () => {
+   const api = makeApp();
+-  for (const dueDate of ["tomorrow", "2027-01-15", "2027-01-15T09:00", "2027-13-01T00:00Z", 1, ""]) {
++  for (const dueDate of ["tomorrow", "2027-01-15", "2027-02-30T09:00", "2027-13-01T00:00Z", 1, ""]) {
+     assert.equal((await api.post("/todos", { title: "a", dueDate })).status, 400, String(dueDate));
+   }
+ });
+diff --git a/test/helpers.js b/test/helpers.js
+index 27f598a..f9d91c6 100644
+--- a/test/helpers.js
++++ b/test/helpers.js
+@@ -12,6 +12,7 @@ export function makeApp({ now = NOW, file } = {}) {
+     get: (url) => call("GET", url),
+     post: (url, body) => call("POST", url, body),
+     patch: (url, body) => call("PATCH", url, body),
++    put: (url, body) => call("PUT", url, body),
+     del: (url) => call("DELETE", url),
+   };
+ }
+diff --git a/test/zones.test.js b/test/zones.test.js
+new file mode 100644
+index 0000000..0d06949
+--- /dev/null
++++ b/test/zones.test.js
+@@ -0,0 +1,29 @@
++import assert from "node:assert/strict";
++import { test } from "node:test";
++import { formatWall, isZone, wallToInstant } from "../src/zones.js";
++import { ids, makeApp, seed } from "./helpers.js";
++
++test("wall-clock time and instants, across DST", () => {
++  assert.equal(formatWall(Date.parse("2026-11-01T05:30Z"), "America/New_York"), "2026-11-01T01:30");
++  assert.equal(formatWall(Date.parse("2026-11-01T06:30Z"), "America/New_York"), "2026-11-01T01:30");
++  assert.equal(formatWall(Date.parse("2026-11-02T23:30Z"), "Asia/Tokyo"), "2026-11-03T08:30");
++  const iso = (wall, zone) => new Date(wallToInstant(wall, zone)).toISOString();
++  assert.equal(iso({ y: 2026, mo: 11, d: 4, h: 9, mi: 0 }, "Asia/Tokyo"), "2026-11-04T00:00:00.000Z");
++  assert.equal(iso({ y: 2027, mo: 7, d: 1, h: 9, mi: 0 }, "America/New_York"), "2027-07-01T13:00:00.000Z");
++  assert.equal(isZone("Asia/Tokyo"), true);
++  assert.equal(isZone("Mars/Base"), false);
++});
++
++test("settings, dueLocal and dueOn follow the user's zone", async () => {
++  const api = makeApp();
++  await seed(api, [{ title: "a", dueDate: "2026-11-02T23:30Z" }, { title: "b" }]);
++  assert.deepEqual((await api.get("/settings")).body, { timeZone: "UTC" });
++  assert.equal((await api.put("/settings", { timeZone: "Asia/Tokyo" })).status, 200);
++  assert.equal((await api.get("/todos/1")).body.dueLocal, "2026-11-03T08:30");
++  assert.equal((await api.get("/todos/2")).body.dueLocal, null);
++  assert.deepEqual(ids(await api.get("/todos?dueOn=2026-11-03")), [1]);
++  const naive = await api.post("/todos", { title: "c", dueDate: "2026-11-04T09:00" });
++  assert.equal(naive.body.dueDate, "2026-11-04T00:00:00.000Z");
++  assert.equal((await api.put("/settings", { timeZone: "Nowhere/Land" })).status, 400);
++  assert.equal((await api.put("/settings", { zone: "UTC" })).status, 400);
++});

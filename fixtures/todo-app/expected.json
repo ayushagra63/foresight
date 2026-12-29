@@ -1,0 +1,21 @@
+{
+  "comment": "Known truth for the golden fixture (brief section 0 and M2). M2 proves the oracle facts; M4 and M6 must reproduce the rest with real agent runs.",
+  "worlds": {
+    "base": { "patch": null },
+    "A": { "patch": "designs/A.patch", "summary": "dueDate stored as server-local text; sort=due inline in the list handler" },
+    "B": { "patch": "designs/B.patch", "summary": "UTC epoch timestamp; reusable query helper" },
+    "A-utc": { "patch": "designs/A-utc.patch", "summary": "A plus fixes/A-utc.patch (store a UTC timestamp)" }
+  },
+  "tickets": { "F1": 0.8, "F2": 0.7, "F3": 0.65, "F4": 0.5, "F5": 0.4 },
+  "oracleFacts": {
+    "redEverywhere": { "worlds": ["A", "B", "A-utc"], "tickets": ["F1", "F2", "F3", "F4", "F5"] },
+    "T0": { "red": ["base"], "green": ["A", "B", "A-utc"] },
+    "referencePasses": { "F1": ["A", "B"], "F2": ["A", "B"], "F3": ["A", "B"], "F4": ["B", "A-utc"], "F5": ["A", "B"] },
+    "informationLoss": { "ticket": "F4", "world": "A", "todos": ["l1", "l2"], "meaning": "two different instants are stored identically, so no implementation of F4 in A can pass" }
+  },
+  "decide": {
+    "cheaper": "B",
+    "perTicket": { "F4": { "A": "fail", "B": "pass", "class": "cliff (fails only in A); a surprise when A is checked alone" } }
+  },
+  "fixProof": { "world": "A", "fix": "fixes/A-utc.patch", "maxSrcLines": 10, "makesPass": ["F4"], "noRegression": ["F1", "F2", "F3"] }
+}

@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Sam Okafor <sam@example.com>
+Date: Tue, 24 Feb 2026 10:03:00 -0500
+Subject: TODO-9: write the data file atomically
+
+A crash mid-write left a truncated todos.json on staging. Write a temp file and rename it.
+
+diff --git a/src/store.js b/src/store.js
+index 39a5cf1..49db01a 100644
+--- a/src/store.js
++++ b/src/store.js
+@@ -1,4 +1,4 @@
+-import { existsSync, readFileSync, writeFileSync } from "node:fs";
++import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+ 
+ // Todos live in memory; with a file, the whole state is loaded at start
+ // and rewritten after every change.
+@@ -8,7 +8,10 @@ export function createStore({ file } = {}) {
+ 
+   const save = () => {
+     if (!file) return;
+-    writeFileSync(file, `${JSON.stringify(state, null, 2)}\n`);
++    // Write a temp file and rename it, so a crash never leaves half a file.
++    const tmp = `${file}.tmp`;
++    writeFileSync(tmp, `${JSON.stringify(state, null, 2)}\n`);
++    renameSync(tmp, file);
+   };
+ 
+   return {

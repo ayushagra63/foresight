@@ -1,0 +1,72 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Lena Ortiz <lena@example.com>
+Date: Tue, 17 Mar 2026 10:44:00 -0400
+Subject: TODO-12: add priority (low, medium, high)
+
+
+diff --git a/src/validate.js b/src/validate.js
+index 1505fb1..dd9c6a8 100644
+--- a/src/validate.js
++++ b/src/validate.js
+@@ -1,5 +1,6 @@
+ import { badRequest } from "./errors.js";
+ 
++const PRIORITIES = ["low", "medium", "high"];
+ 
+ // One check per field; each returns the cleaned value or throws a 400.
+ const FIELDS = {
+@@ -13,6 +14,10 @@ const FIELDS = {
+     if (typeof value !== "boolean") throw badRequest("done must be a boolean");
+     return value;
+   },
++  priority(value) {
++    if (!PRIORITIES.includes(value)) throw badRequest(`priority must be one of ${PRIORITIES.join(", ")}`);
++    return value;
++  },
+ };
+ 
+ function check(body, allowed) {
+@@ -26,12 +31,12 @@ function check(body, allowed) {
+ }
+ 
+ export function validateNew(body) {
+-  const fields = check(body, ["title"]);
++  const fields = check(body, ["title", "priority"]);
+   if (!("title" in fields)) throw badRequest("title is required");
+   if (fields.title.length === 0) throw badRequest("title must not be empty");
+-  return { title: fields.title };
++  return { title: fields.title, priority: fields.priority ?? "medium" };
+ }
+ 
+ export function validatePatch(body) {
+-  return check(body, ["title", "done"]);
++  return check(body, ["title", "done", "priority"]);
+ }
+diff --git a/test/todos.test.js b/test/todos.test.js
+index e802127..7e830c3 100644
+--- a/test/todos.test.js
++++ b/test/todos.test.js
+@@ -35,3 +35,10 @@ test("unknown ids give 404", async () => {
+   assert.equal((await api.patch("/todos/9", { done: true })).status, 404);
+   assert.equal((await api.del("/todos/9")).status, 404);
+ });
++
++test("priority defaults to medium", async () => {
++  const api = makeApp();
++  assert.equal((await api.post("/todos", { title: "a" })).body.priority, "medium");
++  assert.equal((await api.post("/todos", { title: "b", priority: "high" })).body.priority, "high");
++  assert.equal((await api.patch("/todos/1", { priority: "low" })).body.priority, "low");
++});
+diff --git a/test/validate.test.js b/test/validate.test.js
+index 62b65ef..65228b6 100644
+--- a/test/validate.test.js
++++ b/test/validate.test.js
+@@ -31,3 +31,8 @@ test("the body must be an object", async () => {
+   const api = makeApp();
+   for (const body of [undefined, null, [], "a"]) assert.equal(await status(api.post("/todos", body)), 400);
+ });
++
++test("priority must be low, medium or high", async () => {
++  const api = makeApp();
++  assert.equal(await status(api.post("/todos", { title: "a", priority: "urgent" })), 400);
++});

@@ -1,0 +1,58 @@
+diff --git a/src/routes/todos.js b/src/routes/todos.js
+index 21dd319..a76830c 100644
+--- a/src/routes/todos.js
++++ b/src/routes/todos.js
+@@ -1,6 +1,8 @@
+ import { badRequest, notFound } from "../errors.js";
+ import { validateNew, validatePatch } from "../validate.js";
+ 
++const PRIORITY_RANK = { high: 0, medium: 1, low: 2 };
++
+ // Todos created before due dates existed have no dueDate field.
+ const show = (todo) => ({ ...todo, dueDate: todo.dueDate ?? null });
+ 
+@@ -50,12 +52,18 @@ function listTodos(todos, query) {
+   const tag = query.get("tag")?.toLowerCase();
+   if (tag) items = items.filter((t) => t.tags.some((x) => x.toLowerCase() === tag));
+   const sort = query.get("sort") ?? "created";
++  // No due date sorts last; the text is "YYYY-MM-DD HH:mm", so string order is time order.
++  const byDue = (a, b) => {
++    if (!a.dueDate !== !b.dueDate) return a.dueDate ? -1 : 1;
++    return (a.dueDate ?? "").localeCompare(b.dueDate ?? "");
++  };
++  const byPriority = (a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
+   if (sort === "due") {
+-    // No due date sorts last; the text is "YYYY-MM-DD HH:mm", so string order is time order.
+-    items = [...items].sort((a, b) => {
+-      if (!a.dueDate !== !b.dueDate) return a.dueDate ? -1 : 1;
+-      return (a.dueDate ?? "").localeCompare(b.dueDate ?? "") || a.id - b.id;
+-    });
++    items = [...items].sort((a, b) => byDue(a, b) || a.id - b.id);
++  } else if (sort === "priority") {
++    items = [...items].sort((a, b) => byPriority(a, b) || a.id - b.id);
++  } else if (sort === "priority,due") {
++    items = [...items].sort((a, b) => byPriority(a, b) || byDue(a, b) || a.id - b.id);
+   } else if (sort === "title") {
+     items = [...items].sort((a, b) => a.title.localeCompare(b.title, "en", { sensitivity: "base" }) || a.id - b.id);
+   } else if (sort !== "created") {
+diff --git a/test/due.test.js b/test/due.test.js
+index 9fabedc..72942e2 100644
+--- a/test/due.test.js
++++ b/test/due.test.js
+@@ -33,3 +33,16 @@ test("sort=due: earliest first, no due date last", async () => {
+   await api.patch("/todos/3", { done: true });
+   assert.deepEqual(ids(await api.get("/todos?sort=due&done=false")), [4, 1, 2]);
+ });
++
++test("sort=priority,due", async () => {
++  const api = makeApp();
++  await seed(api, [
++    { title: "low", priority: "low", dueDate: "2027-01-01T00:00Z" },
++    { title: "high late", priority: "high", dueDate: "2027-01-09T00:00Z" },
++    { title: "high none", priority: "high" },
++    { title: "high early", priority: "high", dueDate: "2027-01-02T00:00Z" },
++    { title: "medium" },
++  ]);
++  assert.deepEqual(ids(await api.get("/todos?sort=priority,due")), [4, 2, 3, 5, 1]);
++  assert.deepEqual(ids(await api.get("/todos?sort=priority")), [2, 3, 4, 5, 1]);
++});

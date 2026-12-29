@@ -1,0 +1,18 @@
+{
+  "id": "F5",
+  "family": "extend-entity",
+  "area": "todos/model",
+  "title": "Repeating todos",
+  "story": "As a user, a chore like 'water plants' comes back after I complete it.",
+  "acceptance": [
+    "Given POST /todos or PATCH /todos/:id with repeat set to daily, weekly or monthly, Then it is saved; every todo response has repeat (null when the todo does not repeat). Another value gives 400, and repeat without a due date gives 400. PATCH with repeat: null stops the series.",
+    "Given a repeating todo that changes from not done to done, Then exactly one new todo is created with the same title, priority, tags and repeat, not done, due one interval later at the same UTC time of day: daily +1 day, weekly +7 days, monthly the same day of the next month, or that month's last day when it is shorter.",
+    "Given a todo that is already done and is marked done again, or a todo that does not repeat, Then no new todo is created."
+  ],
+  "interfaceLevel": "http",
+  "rawP": 0.4,
+  "calibratedP": 0.4,
+  "evidence": [
+    "ROADMAP.md: Recurring chores"
+  ]
+}

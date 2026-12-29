@@ -1,0 +1,16 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Sam Okafor <sam@example.com>
+Date: Thu, 14 May 2026 10:18:00 -0400
+Subject: TODO-21: graceful shutdown on SIGTERM
+
+
+diff --git a/src/server.js b/src/server.js
+index 5cec8a6..cdd42a6 100644
+--- a/src/server.js
++++ b/src/server.js
+@@ -29,3 +29,5 @@ if (socket) {
+   const port = Number(process.env.PORT ?? 3000);
+   server.listen(port, "127.0.0.1", () => console.log(`listening http://127.0.0.1:${server.address().port}`));
+ }
++
++process.on("SIGTERM", () => server.close(() => process.exit(0)));

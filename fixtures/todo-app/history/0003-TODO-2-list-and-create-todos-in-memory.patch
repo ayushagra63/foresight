@@ -1,0 +1,94 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Maya Chen <maya@example.com>
+Date: Wed, 14 Jan 2026 16:40:00 -0500
+Subject: TODO-2: list and create todos in memory
+
+
+diff --git a/src/app.js b/src/app.js
+index ebe24cf..0d39a90 100644
+--- a/src/app.js
++++ b/src/app.js
+@@ -1,11 +1,13 @@
+ import { createRouter } from "./router.js";
+ import { health } from "./routes/health.js";
++import { todoRoutes } from "./routes/todos.js";
+ 
+ // The app is a plain request handler: { method, url, body } in, { status, body } out.
+ // src/server.js adapts it to node:http; tests call handle() directly.
+ export function createApp({ store }) {
+   const router = createRouter();
+   router.add("GET", "/health", health);
++  todoRoutes(router, { store });
+ 
+   return {
+     async handle({ method, url, body }) {
+diff --git a/src/routes/todos.js b/src/routes/todos.js
+new file mode 100644
+index 0000000..25efb70
+--- /dev/null
++++ b/src/routes/todos.js
+@@ -0,0 +1,11 @@
++
++export function todoRoutes(router, { store }) {
++  router.add("GET", "/todos", () => ({ status: 200, body: store.all() }));
++
++  router.add("POST", "/todos", ({ body }) => {
++    const fields = { title: String(body?.title ?? "") };
++    const now = new Date().toString();
++    const todo = { ...fields, done: false, createdAt: now };
++    return { status: 201, body: store.insert(todo) };
++  });
++}
+diff --git a/src/server.js b/src/server.js
+index d3064f3..b5d6e78 100644
+--- a/src/server.js
++++ b/src/server.js
+@@ -2,7 +2,9 @@
+ //   PORT       TCP port on 127.0.0.1 (default 3000)
+ import { createServer } from "node:http";
+ import { createApp } from "./app.js";
++import { createStore } from "./store.js";
+ 
++const store = createStore();
+ const app = createApp({ store });
+ 
+ const server = createServer(async (req, res) => {
+diff --git a/src/store.js b/src/store.js
+new file mode 100644
+index 0000000..4d645a3
+--- /dev/null
++++ b/src/store.js
+@@ -0,0 +1,18 @@
++
++// Todos live in memory; with a file, the whole state is loaded at start
++// and rewritten after every change.
++export function createStore({ file } = {}) {
++  let state = { nextId: 1, todos: [] };
++  const save = () => {};
++
++  return {
++    all: () => [...state.todos],
++    get: (id) => state.todos.find((t) => t.id === id),
++    insert(fields) {
++      const todo = { id: state.nextId++, ...fields };
++      state.todos.push(todo);
++      save();
++      return todo;
++    },
++  };
++}
+diff --git a/test/health.test.js b/test/health.test.js
+index 5ef0f2d..860b598 100644
+--- a/test/health.test.js
++++ b/test/health.test.js
+@@ -1,8 +1,9 @@
+ import assert from "node:assert/strict";
+ import { test } from "node:test";
+ import { createApp } from "../src/app.js";
++import { createStore } from "../src/store.js";
+ 
+ test("GET /health", async () => {
+-  const app = createApp({});
++  const app = createApp({ store: createStore() });
+   assert.deepEqual(await app.handle({ method: "GET", url: "/health" }), { status: 200, body: { ok: true } });
+ });

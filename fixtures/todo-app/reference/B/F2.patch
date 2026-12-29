@@ -1,0 +1,76 @@
+diff --git a/src/query.js b/src/query.js
+index b631300..55a8a11 100644
+--- a/src/query.js
++++ b/src/query.js
+@@ -1,7 +1,7 @@
+ // A reusable helper for list endpoints: named filters, named sort keys, then paging.
+ //
+ //   filters:     { name: (value) => predicate | null }  applied when ?name= is present
+-//   comparators: { name: (a, b) => number }             chosen by ?sort=name; ties by id
++//   comparators: { name: (a, b) => number }             chosen by ?sort=name[,name...]; ties by id
+ import { badRequest } from "./errors.js";
+ 
+ export function applyQuery(items, query, { filters = {}, comparators = {}, defaultSort }) {
+@@ -12,10 +12,18 @@ export function applyQuery(items, query, { filters = {}, comparators = {}, defau
+     const keep = make(value);
+     if (keep) out = out.filter(keep);
+   }
+-  const sort = query.get("sort") ?? defaultSort;
+-  const compare = comparators[sort];
+-  if (!compare) throw badRequest(`unknown sort: ${sort}`);
+-  out = [...out].sort((a, b) => compare(a, b) || a.id - b.id);
++  const keys = (query.get("sort") ?? defaultSort).split(",");
++  const compares = keys.map((key) => {
++    if (!comparators[key]) throw badRequest(`unknown sort: ${key}`);
++    return comparators[key];
++  });
++  out = [...out].sort((a, b) => {
++    for (const compare of compares) {
++      const r = compare(a, b);
++      if (r) return r;
++    }
++    return a.id - b.id;
++  });
+   return paginate(out, query);
+ }
+ 
+diff --git a/src/routes/todos.js b/src/routes/todos.js
+index a3a709e..47b94ba 100644
+--- a/src/routes/todos.js
++++ b/src/routes/todos.js
+@@ -55,10 +55,13 @@ const FILTERS = {
+   },
+ };
+ 
++const PRIORITY_RANK = { high: 0, medium: 1, low: 2 };
++
+ const SORTS = {
+   created: (a, b) => a.id - b.id,
+   title: (a, b) => a.title.localeCompare(b.title, "en", { sensitivity: "base" }),
+   due: byNumber("dueAt"),
++  priority: (a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority],
+ };
+ 
+ // Stored todos keep dueAt (epoch ms); clients see dueDate as an ISO string in UTC.
+diff --git a/test/due.test.js b/test/due.test.js
+index 7c7ce4f..386255b 100644
+--- a/test/due.test.js
++++ b/test/due.test.js
+@@ -33,3 +33,17 @@ test("sort=due: earliest instant first, no due date last", async () => {
+   await api.patch("/todos/3", { done: true });
+   assert.deepEqual(ids(await api.get("/todos?sort=due&done=false")), [4, 1, 2]);
+ });
++
++test("sort=priority,due", async () => {
++  const api = makeApp();
++  await seed(api, [
++    { title: "low", priority: "low", dueDate: "2027-01-01T00:00Z" },
++    { title: "high late", priority: "high", dueDate: "2027-01-09T00:00Z" },
++    { title: "high none", priority: "high" },
++    { title: "high early", priority: "high", dueDate: "2027-01-02T00:00Z" },
++    { title: "medium" },
++  ]);
++  assert.deepEqual(ids(await api.get("/todos?sort=priority,due")), [4, 2, 3, 5, 1]);
++  assert.deepEqual(ids(await api.get("/todos?sort=priority")), [2, 3, 4, 5, 1]);
++  assert.equal((await api.get("/todos?sort=priority,size")).status, 400);
++});

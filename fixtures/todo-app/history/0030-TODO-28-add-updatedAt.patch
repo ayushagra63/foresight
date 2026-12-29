@@ -1,0 +1,43 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Maya Chen <maya@example.com>
+Date: Wed, 22 Jul 2026 16:07:00 -0400
+Subject: TODO-28: add updatedAt
+
+
+diff --git a/src/routes/todos.js b/src/routes/todos.js
+index 56bd27e..136829d 100644
+--- a/src/routes/todos.js
++++ b/src/routes/todos.js
+@@ -7,7 +7,7 @@ export function todoRoutes(router, { store, clock }) {
+   router.add("POST", "/todos", ({ body }) => {
+     const fields = validateNew(body);
+     const now = clock().toISOString();
+-    const todo = { ...fields, done: false, createdAt: now, completedAt: null };
++    const todo = { ...fields, done: false, createdAt: now, updatedAt: now, completedAt: null };
+     return { status: 201, body: store.insert(todo) };
+   });
+ 
+@@ -18,7 +18,7 @@ export function todoRoutes(router, { store, clock }) {
+     const changes = validatePatch(body);
+     const now = clock().toISOString();
+     if ("done" in changes && changes.done !== todo.done) changes.completedAt = changes.done ? now : null;
+-    return { status: 200, body: store.update(todo.id, changes) };
++    return { status: 200, body: store.update(todo.id, { ...changes, updatedAt: now }) };
+   });
+ 
+   router.add("DELETE", "/todos/:id", ({ params }) => {
+diff --git a/test/todos.test.js b/test/todos.test.js
+index ebfe56a..97d11d1 100644
+--- a/test/todos.test.js
++++ b/test/todos.test.js
+@@ -63,3 +63,10 @@ test("createdAt is an ISO instant in UTC, whatever the server's zone", async ()
+   const { body } = await api.post("/todos", { title: "a" });
+   assert.equal(body.createdAt, "2026-03-01T23:30:00.000Z");
+ });
++
++test("updatedAt changes on PATCH", async () => {
++  const api = makeApp({ now: "2026-03-01T10:00:00.000Z" });
++  const { body } = await api.post("/todos", { title: "a" });
++  assert.equal(body.updatedAt, body.createdAt);
++  assert.equal((await api.patch("/todos/1", { title: "b" })).body.updatedAt, "2026-03-01T10:00:00.000Z");
++});

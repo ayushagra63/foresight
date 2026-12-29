@@ -1,0 +1,71 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Maya Chen <maya@example.com>
+Date: Wed, 15 Apr 2026 15:26:00 -0400
+Subject: TODO-16: add tags
+
+
+diff --git a/src/validate.js b/src/validate.js
+index 1eb89a1..46d29f0 100644
+--- a/src/validate.js
++++ b/src/validate.js
+@@ -18,6 +18,15 @@ const FIELDS = {
+     if (!PRIORITIES.includes(value)) throw badRequest(`priority must be one of ${PRIORITIES.join(", ")}`);
+     return value;
+   },
++  tags(value) {
++    if (!Array.isArray(value)) throw badRequest("tags must be an array of strings");
++    return value.map((tag) => {
++      if (typeof tag !== "string" || tag.trim().length < 1 || tag.length > 30) {
++        throw badRequest("each tag must be a string of 1 to 30 characters");
++      }
++      return tag.trim();
++    });
++  },
+ };
+ 
+ function check(body, allowed) {
+@@ -31,11 +40,11 @@ function check(body, allowed) {
+ }
+ 
+ export function validateNew(body) {
+-  const fields = check(body, ["title", "priority"]);
++  const fields = check(body, ["title", "priority", "tags"]);
+   if (!("title" in fields)) throw badRequest("title is required");
+-  return { title: fields.title, priority: fields.priority ?? "medium" };
++  return { title: fields.title, priority: fields.priority ?? "medium", tags: fields.tags ?? [] };
+ }
+ 
+ export function validatePatch(body) {
+-  return check(body, ["title", "done", "priority"]);
++  return check(body, ["title", "done", "priority", "tags"]);
+ }
+diff --git a/test/todos.test.js b/test/todos.test.js
+index cfd4f6f..6b40ca1 100644
+--- a/test/todos.test.js
++++ b/test/todos.test.js
+@@ -50,3 +50,10 @@ test("completedAt follows done", async () => {
+   assert.ok((await api.patch("/todos/1", { done: true })).body.completedAt);
+   assert.equal((await api.patch("/todos/1", { done: false })).body.completedAt, null);
+ });
++
++test("tags default to an empty list", async () => {
++  const api = makeApp();
++  assert.deepEqual((await api.post("/todos", { title: "a" })).body.tags, []);
++  const { body } = await api.post("/todos", { title: "b", tags: ["home", " garden "] });
++  assert.deepEqual(body.tags, ["home", "garden"]);
++});
+diff --git a/test/validate.test.js b/test/validate.test.js
+index 1418f07..5aaf9ff 100644
+--- a/test/validate.test.js
++++ b/test/validate.test.js
+@@ -43,3 +43,10 @@ test("priority must be low, medium or high", async () => {
+   const api = makeApp();
+   assert.equal(await status(api.post("/todos", { title: "a", priority: "urgent" })), 400);
+ });
++
++test("tags must be short strings", async () => {
++  const api = makeApp();
++  assert.equal(await status(api.post("/todos", { title: "a", tags: "home" })), 400);
++  assert.equal(await status(api.post("/todos", { title: "a", tags: [""] })), 400);
++  assert.equal(await status(api.post("/todos", { title: "a", tags: ["".padEnd(31, "x")] })), 400);
++});

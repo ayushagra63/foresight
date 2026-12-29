@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Sam Okafor <sam@example.com>
+Date: Tue, 8 Dec 2026 14:20:00 -0500
+Subject: TODO-37: store round-trip tests
+
+
+diff --git a/test/store.test.js b/test/store.test.js
+new file mode 100644
+index 0000000..149e6e8
+--- /dev/null
++++ b/test/store.test.js
+@@ -0,0 +1,28 @@
++import assert from "node:assert/strict";
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { test } from "node:test";
++import { createStore } from "../src/store.js";
++
++test("a file store survives a restart", (t) => {
++  const dir = mkdtempSync(join(tmpdir(), "todo-store-"));
++  t.after(() => rmSync(dir, { recursive: true, force: true }));
++  const file = join(dir, "todos.json");
++  const a = createStore({ file });
++  a.insert({ title: "one" });
++  a.insert({ title: "two" });
++  a.update(1, { title: "uno" });
++  a.remove(2);
++
++  const b = createStore({ file });
++  assert.deepEqual(b.all(), [{ id: 1, title: "uno" }]);
++  assert.equal(b.insert({ title: "three" }).id, 3);
++  assert.equal(JSON.parse(readFileSync(file, "utf8")).nextId, 4);
++});
++
++test("without a file, nothing is written", () => {
++  const s = createStore();
++  s.insert({ title: "one" });
++  assert.equal(s.all().length, 1);
++});

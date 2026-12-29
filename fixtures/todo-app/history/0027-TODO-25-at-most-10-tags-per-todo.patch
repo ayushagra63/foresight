@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Maya Chen <maya@example.com>
+Date: Tue, 23 Jun 2026 10:28:00 -0400
+Subject: TODO-25: at most 10 tags per todo
+
+
+diff --git a/src/validate.js b/src/validate.js
+index 46d29f0..4bdf1b7 100644
+--- a/src/validate.js
++++ b/src/validate.js
+@@ -1,6 +1,7 @@
+ import { badRequest } from "./errors.js";
+ 
+ const PRIORITIES = ["low", "medium", "high"];
++const MAX_TAGS = 10;
+ 
+ // One check per field; each returns the cleaned value or throws a 400.
+ const FIELDS = {
+@@ -20,6 +21,7 @@ const FIELDS = {
+   },
+   tags(value) {
+     if (!Array.isArray(value)) throw badRequest("tags must be an array of strings");
++    if (value.length > MAX_TAGS) throw badRequest(`at most ${MAX_TAGS} tags`);
+     return value.map((tag) => {
+       if (typeof tag !== "string" || tag.trim().length < 1 || tag.length > 30) {
+         throw badRequest("each tag must be a string of 1 to 30 characters");
+diff --git a/test/validate.test.js b/test/validate.test.js
+index 5aaf9ff..f00dc75 100644
+--- a/test/validate.test.js
++++ b/test/validate.test.js
+@@ -49,4 +49,7 @@ test("tags must be short strings", async () => {
+   assert.equal(await status(api.post("/todos", { title: "a", tags: "home" })), 400);
+   assert.equal(await status(api.post("/todos", { title: "a", tags: [""] })), 400);
+   assert.equal(await status(api.post("/todos", { title: "a", tags: ["".padEnd(31, "x")] })), 400);
++  const tags = (n) => Array.from({ length: n }, (_, i) => `t${i}`);
++  assert.equal(await status(api.post("/todos", { title: "a", tags: tags(11) })), 400);
++  assert.equal(await status(api.post("/todos", { title: "a", tags: tags(10) })), 201);
+ });

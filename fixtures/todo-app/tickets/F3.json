@@ -1,0 +1,19 @@
+{
+  "id": "F3",
+  "family": "new-consumer",
+  "area": "todos/due-date",
+  "title": "Remind me 1 day before a todo is due",
+  "story": "As a user, the notification service can ask which todos need a reminder, one day before they are due.",
+  "acceptance": [
+    "Given a todo with a due date, Then every todo response has remindAt: the instant exactly 24 hours before the due instant, as an ISO 8601 UTC string with milliseconds (for example 2027-01-14T14:00:00.000Z); remindAt is null when there is no due date.",
+    "Given GET /reminders, Then it returns a JSON array of the todos that are not done and for which remindAt <= now < due, sorted by due instant ascending, ties by id.",
+    "Given a todo that is marked done, Then it no longer appears in GET /reminders.",
+    "Given todos that existed before this change, Then they get remindAt too."
+  ],
+  "interfaceLevel": "http",
+  "rawP": 0.65,
+  "calibratedP": 0.65,
+  "evidence": [
+    "ROADMAP.md: Mobile notifications"
+  ]
+}

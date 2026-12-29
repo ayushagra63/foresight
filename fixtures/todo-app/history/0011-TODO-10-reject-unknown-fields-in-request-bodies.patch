@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Maya Chen <maya@example.com>
+Date: Tue, 3 Mar 2026 09:31:00 -0500
+Subject: TODO-10: reject unknown fields in request bodies
+
+Clients sent `complete: true` and got a silent no-op.
+
+diff --git a/src/validate.js b/src/validate.js
+index b0d979d..1505fb1 100644
+--- a/src/validate.js
++++ b/src/validate.js
+@@ -19,7 +19,7 @@ function check(body, allowed) {
+   if (body === null || typeof body !== "object" || Array.isArray(body)) throw badRequest("body must be a JSON object");
+   const out = {};
+   for (const [key, value] of Object.entries(body)) {
+-    if (!allowed.includes(key)) continue;
++    if (!allowed.includes(key)) throw badRequest(`unknown field: ${key}`);
+     out[key] = FIELDS[key](value);
+   }
+   return out;
+diff --git a/test/validate.test.js b/test/validate.test.js
+index b46f47e..0a77e84 100644
+--- a/test/validate.test.js
++++ b/test/validate.test.js
+@@ -12,3 +12,16 @@ test("title is required and limited to 200 characters", async () => {
+   assert.equal(await status(api.post("/todos", { title: "".padEnd(201, "x") })), 400);
+   assert.equal(await status(api.post("/todos", { title: "".padEnd(200, "x") })), 201);
+ });
++
++test("unknown fields are rejected", async () => {
++  const api = makeApp();
++  assert.equal(await status(api.post("/todos", { title: "a", colour: "red" })), 400);
++  await api.post("/todos", { title: "a" });
++  assert.equal(await status(api.patch("/todos/1", { id: 7 })), 400);
++  assert.equal(await status(api.post("/todos", { title: "a", done: true })), 400);
++});
++
++test("the body must be an object", async () => {
++  const api = makeApp();
++  for (const body of [undefined, null, [], "a"]) assert.equal(await status(api.post("/todos", body)), 400);
++});

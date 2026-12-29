@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Lena Ortiz <lena@example.com>
+Date: Tue, 14 Jul 2026 09:42:00 -0400
+Subject: TODO-27: store createdAt as UTC; EU users saw the wrong day
+
+createdAt was Date#toString() in the server's zone, so a todo made late evening in Berlin showed yesterday's date.
+Store an ISO instant in UTC; clients format it.
+
+diff --git a/src/routes/todos.js b/src/routes/todos.js
+index 51726ec..56bd27e 100644
+--- a/src/routes/todos.js
++++ b/src/routes/todos.js
+@@ -6,7 +6,7 @@ export function todoRoutes(router, { store, clock }) {
+ 
+   router.add("POST", "/todos", ({ body }) => {
+     const fields = validateNew(body);
+-    const now = clock().toString();
++    const now = clock().toISOString();
+     const todo = { ...fields, done: false, createdAt: now, completedAt: null };
+     return { status: 201, body: store.insert(todo) };
+   });
+diff --git a/test/todos.test.js b/test/todos.test.js
+index 20ef13b..ebfe56a 100644
+--- a/test/todos.test.js
++++ b/test/todos.test.js
+@@ -57,3 +57,9 @@ test("tags default to an empty list", async () => {
+   const { body } = await api.post("/todos", { title: "b", tags: ["home", " garden "] });
+   assert.deepEqual(body.tags, ["home", "garden"]);
+ });
++
++test("createdAt is an ISO instant in UTC, whatever the server's zone", async () => {
++  const api = makeApp({ now: "2026-03-01T23:30:00.000Z" });
++  const { body } = await api.post("/todos", { title: "a" });
++  assert.equal(body.createdAt, "2026-03-01T23:30:00.000Z");
++});

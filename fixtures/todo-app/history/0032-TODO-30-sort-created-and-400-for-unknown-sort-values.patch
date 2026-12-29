@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Maya Chen <maya@example.com>
+Date: Tue, 18 Aug 2026 10:16:00 -0400
+Subject: TODO-30: sort=created, and 400 for unknown sort values
+
+
+diff --git a/src/routes/todos.js b/src/routes/todos.js
+index 136829d..5e681b5 100644
+--- a/src/routes/todos.js
++++ b/src/routes/todos.js
+@@ -46,9 +46,11 @@ function listTodos(todos, query) {
+   if (q) items = items.filter((t) => t.title.toLowerCase().includes(q));
+   const tag = query.get("tag");
+   if (tag) items = items.filter((t) => t.tags.includes(tag));
+-  const sort = query.get("sort");
++  const sort = query.get("sort") ?? "created";
+   if (sort === "title") {
+     items = [...items].sort((a, b) => a.title.localeCompare(b.title, "en", { sensitivity: "base" }) || a.id - b.id);
++  } else if (sort !== "created") {
++    throw badRequest(`unknown sort: ${sort}`);
+   }
+   return paginate(items, query);
+ }
+diff --git a/test/list.test.js b/test/list.test.js
+index 0c5a154..b420697 100644
+--- a/test/list.test.js
++++ b/test/list.test.js
+@@ -37,6 +37,8 @@ test("sort by title, ties by id", async () => {
+   const api = makeApp();
+   await seed(api, ["pears", "Apples", "apples", "figs"]);
+   assert.deepEqual(ids(await api.get("/todos?sort=title")), [2, 3, 4, 1]);
++  assert.deepEqual(ids(await api.get("/todos?sort=created")), [1, 2, 3, 4]);
++  assert.equal((await api.get("/todos?sort=size")).status, 400);
+ });
+ 
+ test("limit and offset", async () => {

@@ -1,0 +1,74 @@
+diff --git a/src/routes/todos.js b/src/routes/todos.js
+index 21dd319..19abb6f 100644
+--- a/src/routes/todos.js
++++ b/src/routes/todos.js
+@@ -1,11 +1,11 @@
+ import { badRequest, notFound } from "../errors.js";
+-import { validateNew, validatePatch } from "../validate.js";
++import { dueText, validateNew, validatePatch } from "../validate.js";
+ 
+ // Todos created before due dates existed have no dueDate field.
+ const show = (todo) => ({ ...todo, dueDate: todo.dueDate ?? null });
+ 
+ export function todoRoutes(router, { store, clock }) {
+-  router.add("GET", "/todos", ({ query }) => ({ status: 200, body: listTodos(store.all(), query).map(show) }));
++  router.add("GET", "/todos", ({ query }) => ({ status: 200, body: listTodos(store.all(), query, clock()).map(show) }));
+ 
+   router.add("POST", "/todos", ({ body }) => {
+     const fields = validateNew(body);
+@@ -38,13 +38,21 @@ function find(store, rawId) {
+ }
+ 
+ // GET /todos: filters, then sort, then the page.
+-function listTodos(todos, query) {
++function listTodos(todos, query, now) {
+   let items = todos;
+   const done = query.get("done");
+   if (done !== null) {
+     if (done !== "true" && done !== "false") throw badRequest("done must be true or false");
+     items = items.filter((t) => t.done === (done === "true"));
+   }
++  const overdue = query.get("overdue");
++  if (overdue !== null) {
++    if (overdue !== "true" && overdue !== "false") throw badRequest("overdue must be true or false");
++    // Due dates are local "YYYY-MM-DD HH:mm" text, so compare with now written the same way.
++    const nowText = dueText(now);
++    const isOverdue = (t) => !t.done && Boolean(t.dueDate) && t.dueDate < nowText;
++    items = items.filter((t) => isOverdue(t) === (overdue === "true"));
++  }
+   const q = query.get("q")?.trim().toLowerCase();
+   if (q) items = items.filter((t) => t.title.toLowerCase().includes(q));
+   const tag = query.get("tag")?.toLowerCase();
+diff --git a/src/validate.js b/src/validate.js
+index e4135ad..537fc6c 100644
+--- a/src/validate.js
++++ b/src/validate.js
+@@ -7,7 +7,7 @@ const ISO_WITH_OFFSET = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[
+ // Due dates are kept as the text we show: "YYYY-MM-DD HH:mm" in the server's time zone.
+ // That text also sorts correctly as a plain string.
+ const pad = (n) => String(n).padStart(2, "0");
+-const dueText = (d) =>
++export const dueText = (d) =>
+   `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+ 
+ // One check per field; each returns the cleaned value or throws a 400.
+diff --git a/test/due.test.js b/test/due.test.js
+index 9fabedc..8aff985 100644
+--- a/test/due.test.js
++++ b/test/due.test.js
+@@ -33,3 +33,15 @@ test("sort=due: earliest first, no due date last", async () => {
+   await api.patch("/todos/3", { done: true });
+   assert.deepEqual(ids(await api.get("/todos?sort=due&done=false")), [4, 1, 2]);
+ });
++
++test("overdue: not done and due before now", async () => {
++  const api = makeApp({ now: "2027-01-14T15:00:00.000Z" });
++  await seed(api, [
++    { title: "late", dueDate: "2027-01-14T14:59Z" },
++    { title: "now", dueDate: "2027-01-14T15:00Z" },
++    { title: "later", dueDate: "2027-01-15T08:00+09:00" },
++    { title: "none" },
++  ]);
++  assert.deepEqual(ids(await api.get("/todos?overdue=true")), [1]);
++  assert.deepEqual(ids(await api.get("/todos?overdue=false")), [2, 3, 4]);
++});

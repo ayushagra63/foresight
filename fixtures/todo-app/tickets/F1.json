@@ -1,0 +1,20 @@
+{
+  "id": "F1",
+  "family": "query-variant",
+  "area": "todos/query",
+  "title": "Show only overdue todos",
+  "story": "As a user, I can list just the todos I have missed.",
+  "acceptance": [
+    "Given GET /todos?overdue=true, Then the response lists only todos that are not done and whose due instant is strictly before the current time; todos without a due date are never overdue.",
+    "Given GET /todos?overdue=false, Then the response lists every todo that is not overdue.",
+    "Given overdue together with sort=due or the other list options, Then they combine.",
+    "Given todos that existed before this change, Then they are filtered the same way as new ones."
+  ],
+  "interfaceLevel": "http",
+  "rawP": 0.8,
+  "calibratedP": 0.8,
+  "evidence": [
+    "TODO-7: filter todos by done status",
+    "TODO-14: search by title"
+  ]
+}

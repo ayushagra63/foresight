@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Maya Chen <maya@example.com>
+Date: Tue, 24 Mar 2026 14:02:00 -0400
+Subject: TODO-13: record completedAt
+
+
+diff --git a/src/routes/todos.js b/src/routes/todos.js
+index 2906c68..6a47580 100644
+--- a/src/routes/todos.js
++++ b/src/routes/todos.js
+@@ -7,7 +7,7 @@ export function todoRoutes(router, { store }) {
+   router.add("POST", "/todos", ({ body }) => {
+     const fields = validateNew(body);
+     const now = new Date().toString();
+-    const todo = { ...fields, done: false, createdAt: now };
++    const todo = { ...fields, done: false, createdAt: now, completedAt: null };
+     return { status: 201, body: store.insert(todo) };
+   });
+ 
+@@ -16,6 +16,8 @@ export function todoRoutes(router, { store }) {
+   router.add("PATCH", "/todos/:id", ({ params, body }) => {
+     const todo = find(store, params.id);
+     const changes = validatePatch(body);
++    const now = new Date().toISOString();
++    if ("done" in changes && changes.done !== todo.done) changes.completedAt = changes.done ? now : null;
+     return { status: 200, body: store.update(todo.id, changes) };
+   });
+ 
+diff --git a/test/todos.test.js b/test/todos.test.js
+index 7e830c3..cfd4f6f 100644
+--- a/test/todos.test.js
++++ b/test/todos.test.js
+@@ -42,3 +42,11 @@ test("priority defaults to medium", async () => {
+   assert.equal((await api.post("/todos", { title: "b", priority: "high" })).body.priority, "high");
+   assert.equal((await api.patch("/todos/1", { priority: "low" })).body.priority, "low");
+ });
++
++test("completedAt follows done", async () => {
++  const api = makeApp();
++  await api.post("/todos", { title: "a" });
++  assert.equal((await api.get("/todos/1")).body.completedAt, null);
++  assert.ok((await api.patch("/todos/1", { done: true })).body.completedAt);
++  assert.equal((await api.patch("/todos/1", { done: false })).body.completedAt, null);
++});

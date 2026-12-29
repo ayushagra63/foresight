@@ -1,0 +1,19 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Maya Chen <maya@example.com>
+Date: Tue, 3 Nov 2026 09:26:00 -0500
+Subject: TODO-35: deploy notes: production runs with TZ=America/New_York
+
+
+diff --git a/README.md b/README.md
+index 97e422f..dc356d4 100644
+--- a/README.md
++++ b/README.md
+@@ -37,3 +37,8 @@ rejected with 400.
+ - `tag=name`: has the tag, ignoring case
+ - `sort=created|title`: default `created` (oldest first)
+ - `limit`, `offset`: paging
++
++## Deploy
++
++Production runs one instance in us-east with `TZ=America/New_York` and `DATA_FILE=/var/lib/todo/todos.json`,
++behind nginx. Restart with `systemctl restart todo`; SIGTERM shuts the server down cleanly.

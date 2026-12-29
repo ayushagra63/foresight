@@ -1,0 +1,52 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Sam Okafor <sam@example.com>
+Date: Fri, 23 Jan 2026 14:31:00 -0500
+Subject: TODO-4: update and delete todos
+
+
+diff --git a/src/routes/todos.js b/src/routes/todos.js
+index b4cb4b1..de4e049 100644
+--- a/src/routes/todos.js
++++ b/src/routes/todos.js
+@@ -10,6 +10,17 @@ export function todoRoutes(router, { store }) {
+   });
+ 
+   router.add("GET", "/todos/:id", ({ params }) => ({ status: 200, body: find(store, params.id) }));
++
++  router.add("PATCH", "/todos/:id", ({ params, body }) => {
++    const todo = find(store, params.id);
++    const changes = { ...body };
++    return { status: 200, body: store.update(todo.id, changes) };
++  });
++
++  router.add("DELETE", "/todos/:id", ({ params }) => {
++    store.remove(find(store, params.id).id);
++    return { status: 204 };
++  });
+ }
+ 
+ function find(store, rawId) {
+diff --git a/src/store.js b/src/store.js
+index 4d645a3..6ae89a6 100644
+--- a/src/store.js
++++ b/src/store.js
+@@ -14,5 +14,19 @@ export function createStore({ file } = {}) {
+       save();
+       return todo;
+     },
++    update(id, changes) {
++      const i = state.todos.findIndex((t) => t.id === id);
++      if (i < 0) return undefined;
++      state.todos[i] = { ...state.todos[i], ...changes };
++      save();
++      return state.todos[i];
++    },
++    remove(id) {
++      const before = state.todos.length;
++      state.todos = state.todos.filter((t) => t.id !== id);
++      if (state.todos.length === before) return false;
++      save();
++      return true;
++    },
+   };
+ }

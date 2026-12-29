@@ -1,0 +1,53 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Sam Okafor <sam@example.com>
+Date: Tue, 17 Feb 2026 11:20:00 -0500
+Subject: TODO-8: persist todos to a JSON file
+
+DATA_FILE names the file. The whole state is rewritten after every change; fine at our size.
+
+diff --git a/.gitignore b/.gitignore
+index 552f221..98fa027 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -1,2 +1,3 @@
+ node_modules/
+ *.log
++data/
+diff --git a/src/server.js b/src/server.js
+index b5d6e78..c02b4fd 100644
+--- a/src/server.js
++++ b/src/server.js
+@@ -1,10 +1,11 @@
+ // Process entry. Environment:
+ //   PORT       TCP port on 127.0.0.1 (default 3000)
++//   DATA_FILE  JSON file to keep todos in (unset: memory only)
+ import { createServer } from "node:http";
+ import { createApp } from "./app.js";
+ import { createStore } from "./store.js";
+ 
+-const store = createStore();
++const store = createStore({ file: process.env.DATA_FILE });
+ const app = createApp({ store });
+ 
+ const server = createServer(async (req, res) => {
+diff --git a/src/store.js b/src/store.js
+index 6ae89a6..39a5cf1 100644
+--- a/src/store.js
++++ b/src/store.js
+@@ -1,9 +1,15 @@
++import { existsSync, readFileSync, writeFileSync } from "node:fs";
+ 
+ // Todos live in memory; with a file, the whole state is loaded at start
+ // and rewritten after every change.
+ export function createStore({ file } = {}) {
+   let state = { nextId: 1, todos: [] };
+-  const save = () => {};
++  if (file && existsSync(file)) state = JSON.parse(readFileSync(file, "utf8"));
++
++  const save = () => {
++    if (!file) return;
++    writeFileSync(file, `${JSON.stringify(state, null, 2)}\n`);
++  };
+ 
+   return {
+     all: () => [...state.todos],

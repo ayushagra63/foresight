@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Lena Ortiz <lena@example.com>
+Date: Tue, 10 Mar 2026 16:15:00 -0400
+Subject: TODO-11: consistent JSON error bodies
+
+Every error is { error }. Was { message } in some places.
+
+diff --git a/src/app.js b/src/app.js
+index 2721ca4..ddc8ab3 100644
+--- a/src/app.js
++++ b/src/app.js
+@@ -18,7 +18,7 @@ export function createApp({ store }) {
+       try {
+         return await found.handler({ params: found.params, query: searchParams, body });
+       } catch (e) {
+-        if (e instanceof HttpError) return { status: e.status, body: { message: e.message } };
++        if (e instanceof HttpError) return { status: e.status, body: { error: e.message } };
+         throw e;
+       }
+     },
+diff --git a/test/validate.test.js b/test/validate.test.js
+index 0a77e84..62b65ef 100644
+--- a/test/validate.test.js
++++ b/test/validate.test.js
+@@ -13,6 +13,12 @@ test("title is required and limited to 200 characters", async () => {
+   assert.equal(await status(api.post("/todos", { title: "".padEnd(200, "x") })), 201);
+ });
+ 
++test("errors are JSON with an error message", async () => {
++  const api = makeApp();
++  const res = await api.post("/todos", {});
++  assert.deepEqual(res, { status: 400, body: { error: "title is required" } });
++});
++
+ test("unknown fields are rejected", async () => {
+   const api = makeApp();
+   assert.equal(await status(api.post("/todos", { title: "a", colour: "red" })), 400);

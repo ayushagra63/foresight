@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Maya Chen <maya@example.com>
+Date: Mon, 19 Jan 2026 10:05:00 -0500
+Subject: TODO-3: get a todo by id, 404 for unknown ids
+
+
+diff --git a/src/routes/todos.js b/src/routes/todos.js
+index 25efb70..b4cb4b1 100644
+--- a/src/routes/todos.js
++++ b/src/routes/todos.js
+@@ -8,4 +8,13 @@ export function todoRoutes(router, { store }) {
+     const todo = { ...fields, done: false, createdAt: now };
+     return { status: 201, body: store.insert(todo) };
+   });
++
++  router.add("GET", "/todos/:id", ({ params }) => ({ status: 200, body: find(store, params.id) }));
++}
++
++function find(store, rawId) {
++  const id = Number(rawId);
++  const todo = Number.isInteger(id) && id > 0 ? store.get(id) : undefined;
++  if (!todo) throw Object.assign(new Error("not found"), { status: 404 });
++  return todo;
+ }

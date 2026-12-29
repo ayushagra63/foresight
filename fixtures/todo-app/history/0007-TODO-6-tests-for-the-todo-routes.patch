@@ -1,0 +1,89 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Maya Chen <maya@example.com>
+Date: Mon, 2 Feb 2026 13:12:00 -0500
+Subject: TODO-6: tests for the todo routes
+
+
+diff --git a/test/helpers.js b/test/helpers.js
+new file mode 100644
+index 0000000..cfca316
+--- /dev/null
++++ b/test/helpers.js
+@@ -0,0 +1,14 @@
++// Test helpers: an app with an in-memory store and a fixed clock.
++import { createApp } from "../src/app.js";
++import { createStore } from "../src/store.js";
++
++export function makeApp() {
++  const app = createApp({ store: createStore() });
++  const call = (method, url, body) => app.handle({ method, url, body });
++  return {
++    get: (url) => call("GET", url),
++    post: (url, body) => call("POST", url, body),
++    patch: (url, body) => call("PATCH", url, body),
++    del: (url) => call("DELETE", url),
++  };
++}
+diff --git a/test/todos.test.js b/test/todos.test.js
+new file mode 100644
+index 0000000..e802127
+--- /dev/null
++++ b/test/todos.test.js
+@@ -0,0 +1,37 @@
++import assert from "node:assert/strict";
++import { test } from "node:test";
++import { makeApp } from "./helpers.js";
++
++test("create, read, update and delete a todo", async () => {
++  const api = makeApp();
++  const created = await api.post("/todos", { title: "buy milk" });
++  assert.equal(created.status, 201);
++  assert.equal(created.body.id, 1);
++  assert.equal(created.body.title, "buy milk");
++  assert.equal(created.body.done, false);
++
++  assert.deepEqual((await api.get("/todos/1")).body, created.body);
++  assert.deepEqual((await api.get("/todos")).body, [created.body]);
++
++  const updated = await api.patch("/todos/1", { title: "buy oat milk" });
++  assert.equal(updated.status, 200);
++  assert.equal(updated.body.title, "buy oat milk");
++
++  assert.equal((await api.del("/todos/1")).status, 204);
++  assert.equal((await api.get("/todos/1")).status, 404);
++  assert.deepEqual((await api.get("/todos")).body, []);
++});
++
++test("ids keep counting after a delete", async () => {
++  const api = makeApp();
++  await api.post("/todos", { title: "a" });
++  await api.del("/todos/1");
++  assert.equal((await api.post("/todos", { title: "b" })).body.id, 2);
++});
++
++test("unknown ids give 404", async () => {
++  const api = makeApp();
++  for (const url of ["/todos/1", "/todos/0", "/todos/abc"]) assert.equal((await api.get(url)).status, 404);
++  assert.equal((await api.patch("/todos/9", { done: true })).status, 404);
++  assert.equal((await api.del("/todos/9")).status, 404);
++});
+diff --git a/test/validate.test.js b/test/validate.test.js
+new file mode 100644
+index 0000000..b46f47e
+--- /dev/null
++++ b/test/validate.test.js
+@@ -0,0 +1,14 @@
++import assert from "node:assert/strict";
++import { test } from "node:test";
++import { makeApp } from "./helpers.js";
++
++const status = async (res) => (await res).status;
++
++test("title is required and limited to 200 characters", async () => {
++  const api = makeApp();
++  assert.equal(await status(api.post("/todos", {})), 400);
++  assert.equal(await status(api.post("/todos", { title: 5 })), 400);
++  assert.equal(await status(api.post("/todos", { title: "" })), 400);
++  assert.equal(await status(api.post("/todos", { title: "".padEnd(201, "x") })), 400);
++  assert.equal(await status(api.post("/todos", { title: "".padEnd(200, "x") })), 201);
++});

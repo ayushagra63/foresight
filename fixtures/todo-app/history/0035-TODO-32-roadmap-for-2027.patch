@@ -1,0 +1,22 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Maya Chen <maya@example.com>
+Date: Mon, 21 Sep 2026 15:12:00 -0400
+Subject: TODO-32: roadmap for 2027
+
+
+diff --git a/ROADMAP.md b/ROADMAP.md
+new file mode 100644
+index 0000000..8d22c22
+--- /dev/null
++++ b/ROADMAP.md
+@@ -0,0 +1,10 @@
++# Roadmap, 2027
++
++Rough order, not commitments.
++
++- Web front end (Q1 2027)
++- Mobile notifications, so nothing slips past its deadline
++- Shared lists for households
++- Recurring chores
++- International launch (Q3 2027): EU and Japan first
++- Import from CSV

@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Lena Ortiz <lena@example.com>
+Date: Tue, 7 Apr 2026 09:12:00 -0400
+Subject: TODO-15: PATCH must not accept an empty title
+
+
+diff --git a/src/validate.js b/src/validate.js
+index dd9c6a8..1eb89a1 100644
+--- a/src/validate.js
++++ b/src/validate.js
+@@ -7,7 +7,7 @@ const FIELDS = {
+   title(value) {
+     if (typeof value !== "string") throw badRequest("title must be a string");
+     const title = value;
+-    if (title.length > 200) throw badRequest("title must be at most 200 characters");
++    if (title.length < 1 || title.length > 200) throw badRequest("title must be 1 to 200 characters");
+     return title;
+   },
+   done(value) {
+@@ -33,7 +33,6 @@ function check(body, allowed) {
+ export function validateNew(body) {
+   const fields = check(body, ["title", "priority"]);
+   if (!("title" in fields)) throw badRequest("title is required");
+-  if (fields.title.length === 0) throw badRequest("title must not be empty");
+   return { title: fields.title, priority: fields.priority ?? "medium" };
+ }
+ 
+diff --git a/test/validate.test.js b/test/validate.test.js
+index 65228b6..1418f07 100644
+--- a/test/validate.test.js
++++ b/test/validate.test.js
+@@ -32,6 +32,13 @@ test("the body must be an object", async () => {
+   for (const body of [undefined, null, [], "a"]) assert.equal(await status(api.post("/todos", body)), 400);
+ });
+ 
++test("PATCH cannot empty the title", async () => {
++  const api = makeApp();
++  await api.post("/todos", { title: "a" });
++  assert.equal(await status(api.patch("/todos/1", { title: "" })), 400);
++  assert.equal(await status(api.patch("/todos/1", { done: "yes" })), 400);
++});
++
+ test("priority must be low, medium or high", async () => {
+   const api = makeApp();
+   assert.equal(await status(api.post("/todos", { title: "a", priority: "urgent" })), 400);

@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Lena Ortiz <lena@example.com>
+Date: Wed, 1 Jul 2026 13:55:00 -0400
+Subject: TODO-26: trim titles
+
+
+diff --git a/src/validate.js b/src/validate.js
+index 4bdf1b7..7723e4d 100644
+--- a/src/validate.js
++++ b/src/validate.js
+@@ -7,7 +7,7 @@ const MAX_TAGS = 10;
+ const FIELDS = {
+   title(value) {
+     if (typeof value !== "string") throw badRequest("title must be a string");
+-    const title = value;
++    const title = value.trim();
+     if (title.length < 1 || title.length > 200) throw badRequest("title must be 1 to 200 characters");
+     return title;
+   },
+diff --git a/test/validate.test.js b/test/validate.test.js
+index f00dc75..1a90803 100644
+--- a/test/validate.test.js
++++ b/test/validate.test.js
+@@ -36,6 +36,7 @@ test("PATCH cannot empty the title", async () => {
+   const api = makeApp();
+   await api.post("/todos", { title: "a" });
+   assert.equal(await status(api.patch("/todos/1", { title: "" })), 400);
++  assert.equal(await status(api.patch("/todos/1", { title: "   " })), 400);
+   assert.equal(await status(api.patch("/todos/1", { done: "yes" })), 400);
+ });
+ 
+@@ -53,3 +54,8 @@ test("tags must be short strings", async () => {
+   assert.equal(await status(api.post("/todos", { title: "a", tags: tags(11) })), 400);
+   assert.equal(await status(api.post("/todos", { title: "a", tags: tags(10) })), 201);
+ });
++
++test("titles are trimmed", async () => {
++  const api = makeApp();
++  assert.equal((await api.post("/todos", { title: "  walk the dog  " })).body.title, "walk the dog");
++});

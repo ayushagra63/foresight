@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Lena Ortiz <lena@example.com>
+Date: Thu, 27 Aug 2026 14:38:00 -0400
+Subject: chore: tidy test helpers
+
+
+diff --git a/test/helpers.js b/test/helpers.js
+index 3cbc376..27f598a 100644
+--- a/test/helpers.js
++++ b/test/helpers.js
+@@ -15,3 +15,14 @@ export function makeApp({ now = NOW, file } = {}) {
+     del: (url) => call("DELETE", url),
+   };
+ }
++
++/** Creates todos in order; each item is a title or a full body. Returns the created todos. */
++export async function seed(api, items) {
++  const out = [];
++  for (const item of items) {
++    out.push((await api.post("/todos", typeof item === "string" ? { title: item } : item)).body);
++  }
++  return out;
++}
++
++export const ids = (res) => res.body.map((t) => t.id);
+diff --git a/test/list.test.js b/test/list.test.js
+index b420697..3e94e0d 100644
+--- a/test/list.test.js
++++ b/test/list.test.js
+@@ -1,11 +1,6 @@
+ import assert from "node:assert/strict";
+ import { test } from "node:test";
+-import { makeApp } from "./helpers.js";
+-
+-const ids = (res) => res.body.map((t) => t.id);
+-async function seed(api, items) {
+-  for (const item of items) await api.post("/todos", typeof item === "string" ? { title: item } : item);
+-}
++import { ids, makeApp, seed } from "./helpers.js";
+ 
+ test("done filter", async () => {
+   const api = makeApp();

@@ -1,0 +1,59 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Maya Chen <maya@example.com>
+Date: Mon, 9 Feb 2026 15:47:00 -0500
+Subject: TODO-7: filter todos by done status
+
+
+diff --git a/src/routes/todos.js b/src/routes/todos.js
+index 8dada85..2906c68 100644
+--- a/src/routes/todos.js
++++ b/src/routes/todos.js
+@@ -1,8 +1,8 @@
+-import { notFound } from "../errors.js";
++import { badRequest, notFound } from "../errors.js";
+ import { validateNew, validatePatch } from "../validate.js";
+ 
+ export function todoRoutes(router, { store }) {
+-  router.add("GET", "/todos", () => ({ status: 200, body: store.all() }));
++  router.add("GET", "/todos", ({ query }) => ({ status: 200, body: listTodos(store.all(), query) }));
+ 
+   router.add("POST", "/todos", ({ body }) => {
+     const fields = validateNew(body);
+@@ -31,3 +31,14 @@ function find(store, rawId) {
+   if (!todo) throw notFound(`todo ${rawId} not found`);
+   return todo;
+ }
++
++// GET /todos: filters, then sort, then the page.
++function listTodos(todos, query) {
++  let items = todos;
++  const done = query.get("done");
++  if (done !== null) {
++    if (done !== "true" && done !== "false") throw badRequest("done must be true or false");
++    items = items.filter((t) => t.done === (done === "true"));
++  }
++  return items;
++}
+diff --git a/test/list.test.js b/test/list.test.js
+new file mode 100644
+index 0000000..b548862
+--- /dev/null
++++ b/test/list.test.js
+@@ -0,0 +1,17 @@
++import assert from "node:assert/strict";
++import { test } from "node:test";
++import { makeApp } from "./helpers.js";
++
++const ids = (res) => res.body.map((t) => t.id);
++async function seed(api, items) {
++  for (const item of items) await api.post("/todos", typeof item === "string" ? { title: item } : item);
++}
++
++test("done filter", async () => {
++  const api = makeApp();
++  await seed(api, ["a", "b", "c"]);
++  await api.patch("/todos/2", { done: true });
++  assert.deepEqual(ids(await api.get("/todos?done=true")), [2]);
++  assert.deepEqual(ids(await api.get("/todos?done=false")), [1, 3]);
++  assert.equal((await api.get("/todos?done=maybe")).status, 400);
++});

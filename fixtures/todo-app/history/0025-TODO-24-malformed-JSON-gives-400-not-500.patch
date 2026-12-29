@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Sam Okafor <sam@example.com>
+Date: Wed, 10 Jun 2026 09:34:00 -0400
+Subject: TODO-24: malformed JSON gives 400, not 500
+
+
+diff --git a/src/server.js b/src/server.js
+index cdd42a6..b99694b 100644
+--- a/src/server.js
++++ b/src/server.js
+@@ -15,7 +15,13 @@ const app = createApp({ store, clock: clockFromEnv(process.env) });
+ const server = createServer(async (req, res) => {
+   let raw = "";
+   for await (const chunk of req) raw += chunk;
+-  const body = raw ? JSON.parse(raw) : undefined;
++  let body;
++  try {
++    body = raw ? JSON.parse(raw) : undefined;
++  } catch {
++    res.writeHead(400, { "content-type": "application/json" });
++    return res.end(JSON.stringify({ error: "malformed JSON" }));
++  }
+   const result = await app.handle({ method: req.method, url: req.url, body });
+   res.writeHead(result.status, { "content-type": "application/json" });
+   res.end(result.body === undefined ? "" : JSON.stringify(result.body));

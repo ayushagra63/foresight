@@ -1,0 +1,121 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Sam Okafor <sam@example.com>
+Date: Tue, 27 Jan 2026 09:50:00 -0500
+Subject: TODO-5: validate todo titles
+
+
+diff --git a/src/app.js b/src/app.js
+index 0d39a90..2721ca4 100644
+--- a/src/app.js
++++ b/src/app.js
+@@ -1,3 +1,4 @@
++import { HttpError } from "./errors.js";
+ import { createRouter } from "./router.js";
+ import { health } from "./routes/health.js";
+ import { todoRoutes } from "./routes/todos.js";
+@@ -14,7 +15,12 @@ export function createApp({ store }) {
+       const { pathname, searchParams } = new URL(url, "http://localhost");
+       const found = router.match(method, pathname);
+       if (!found) return { status: 404 };
+-      return found.handler({ params: found.params, query: searchParams, body });
++      try {
++        return await found.handler({ params: found.params, query: searchParams, body });
++      } catch (e) {
++        if (e instanceof HttpError) return { status: e.status, body: { message: e.message } };
++        throw e;
++      }
+     },
+   };
+ }
+diff --git a/src/errors.js b/src/errors.js
+new file mode 100644
+index 0000000..4b88638
+--- /dev/null
++++ b/src/errors.js
+@@ -0,0 +1,9 @@
++export class HttpError extends Error {
++  constructor(status, message) {
++    super(message);
++    this.status = status;
++  }
++}
++
++export const badRequest = (message) => new HttpError(400, message);
++export const notFound = (message) => new HttpError(404, message);
+diff --git a/src/routes/todos.js b/src/routes/todos.js
+index de4e049..8dada85 100644
+--- a/src/routes/todos.js
++++ b/src/routes/todos.js
+@@ -1,9 +1,11 @@
++import { notFound } from "../errors.js";
++import { validateNew, validatePatch } from "../validate.js";
+ 
+ export function todoRoutes(router, { store }) {
+   router.add("GET", "/todos", () => ({ status: 200, body: store.all() }));
+ 
+   router.add("POST", "/todos", ({ body }) => {
+-    const fields = { title: String(body?.title ?? "") };
++    const fields = validateNew(body);
+     const now = new Date().toString();
+     const todo = { ...fields, done: false, createdAt: now };
+     return { status: 201, body: store.insert(todo) };
+@@ -13,7 +15,7 @@ export function todoRoutes(router, { store }) {
+ 
+   router.add("PATCH", "/todos/:id", ({ params, body }) => {
+     const todo = find(store, params.id);
+-    const changes = { ...body };
++    const changes = validatePatch(body);
+     return { status: 200, body: store.update(todo.id, changes) };
+   });
+ 
+@@ -26,6 +28,6 @@ export function todoRoutes(router, { store }) {
+ function find(store, rawId) {
+   const id = Number(rawId);
+   const todo = Number.isInteger(id) && id > 0 ? store.get(id) : undefined;
+-  if (!todo) throw Object.assign(new Error("not found"), { status: 404 });
++  if (!todo) throw notFound(`todo ${rawId} not found`);
+   return todo;
+ }
+diff --git a/src/validate.js b/src/validate.js
+new file mode 100644
+index 0000000..b0d979d
+--- /dev/null
++++ b/src/validate.js
+@@ -0,0 +1,37 @@
++import { badRequest } from "./errors.js";
++
++
++// One check per field; each returns the cleaned value or throws a 400.
++const FIELDS = {
++  title(value) {
++    if (typeof value !== "string") throw badRequest("title must be a string");
++    const title = value;
++    if (title.length > 200) throw badRequest("title must be at most 200 characters");
++    return title;
++  },
++  done(value) {
++    if (typeof value !== "boolean") throw badRequest("done must be a boolean");
++    return value;
++  },
++};
++
++function check(body, allowed) {
++  if (body === null || typeof body !== "object" || Array.isArray(body)) throw badRequest("body must be a JSON object");
++  const out = {};
++  for (const [key, value] of Object.entries(body)) {
++    if (!allowed.includes(key)) continue;
++    out[key] = FIELDS[key](value);
++  }
++  return out;
++}
++
++export function validateNew(body) {
++  const fields = check(body, ["title"]);
++  if (!("title" in fields)) throw badRequest("title is required");
++  if (fields.title.length === 0) throw badRequest("title must not be empty");
++  return { title: fields.title };
++}
++
++export function validatePatch(body) {
++  return check(body, ["title", "done"]);
++}

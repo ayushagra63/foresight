@@ -1,0 +1,50 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Sam Okafor <sam@example.com>
+Date: Tue, 4 Aug 2026 11:29:00 -0400
+Subject: TODO-29: document the API in the README
+
+
+diff --git a/README.md b/README.md
+index 28e9bb5..97e422f 100644
+--- a/README.md
++++ b/README.md
+@@ -1,3 +1,39 @@
+ # todo-app
+ 
+ A small JSON API for todos. Node 22 or later, no dependencies.
++
++## Run
++
++```sh
++npm start            # http://127.0.0.1:3000
++npm test
++npm run lint
++```
++
++Environment: `PORT`, `SOCKET` (listen on a unix socket instead), `DATA_FILE` (persist to a JSON file),
++`FAKE_NOW` (pin the clock to an ISO instant, for tests and demos).
++
++## API
++
++Errors are `{ "error": "message" }`.
++
++| Route | Result |
++| --- | --- |
++| `GET /health` | `{ "ok": true }` |
++| `GET /todos` | array of todos |
++| `POST /todos` | 201 and the new todo; body: `title` (required), `priority`, `tags` |
++| `GET /todos/:id` | the todo, or 404 |
++| `PATCH /todos/:id` | the updated todo; any of `title`, `done`, `priority`, `tags` |
++| `DELETE /todos/:id` | 204 |
++
++A todo: `{ id, title, done, priority, tags, createdAt, updatedAt, completedAt }`. Timestamps are ISO strings in
++UTC. `priority` is `low`, `medium` (default) or `high`; `tags` holds up to 10 strings. Unknown body fields are
++rejected with 400.
++
++`GET /todos` options, combinable:
++
++- `done=true|false`
++- `q=text`: title contains the text, ignoring case
++- `tag=name`: has the tag, ignoring case
++- `sort=created|title`: default `created` (oldest first)
++- `limit`, `offset`: paging

@@ -1,0 +1,116 @@
+diff --git a/src/routes/todos.js b/src/routes/todos.js
+index 21dd319..d7d01ba 100644
+--- a/src/routes/todos.js
++++ b/src/routes/todos.js
+@@ -1,8 +1,21 @@
+ import { badRequest, notFound } from "../errors.js";
+-import { validateNew, validatePatch } from "../validate.js";
++import { dueText, validateNew, validatePatch } from "../validate.js";
++
++const DAY_MS = 24 * 60 * 60 * 1000;
+ 
+ // Todos created before due dates existed have no dueDate field.
+-const show = (todo) => ({ ...todo, dueDate: todo.dueDate ?? null });
++const show = (todo) => ({ ...todo, dueDate: todo.dueDate ?? null, repeat: todo.repeat ?? null });
++
++// dueDate is "YYYY-MM-DD HH:mm" in the server's local time. The next occurrence keeps the UTC time of day.
++function nextDueText(text, rule) {
++  const [y, mo, d, h, mi] = text.match(/\d+/g).map(Number);
++  const at = new Date(y, mo - 1, d, h, mi);
++  if (rule === "daily") return dueText(new Date(at.getTime() + DAY_MS));
++  if (rule === "weekly") return dueText(new Date(at.getTime() + 7 * DAY_MS));
++  const lastDay = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 2, 0)).getUTCDate();
++  at.setUTCMonth(at.getUTCMonth() + 1, Math.min(at.getUTCDate(), lastDay));
++  return dueText(at);
++}
+ 
+ export function todoRoutes(router, { store, clock }) {
+   router.add("GET", "/todos", ({ query }) => ({ status: 200, body: listTodos(store.all(), query).map(show) }));
+@@ -21,7 +34,16 @@ export function todoRoutes(router, { store, clock }) {
+     const changes = validatePatch(body);
+     const now = clock().toISOString();
+     if ("done" in changes && changes.done !== todo.done) changes.completedAt = changes.done ? now : null;
+-    return { status: 200, body: show(store.update(todo.id, { ...changes, updatedAt: now })) };
++    const after = { ...todo, ...changes };
++    if (after.repeat && !after.dueDate) throw badRequest("repeat needs a dueDate");
++    const updated = store.update(todo.id, { ...changes, updatedAt: now });
++    if (after.repeat && changes.done === true && !todo.done) {
++      const { title, priority, tags, repeat } = updated;
++      const dueDate = nextDueText(updated.dueDate, repeat);
++      const next = { title, priority, tags, dueDate, repeat };
++      store.insert({ ...next, done: false, createdAt: now, updatedAt: now, completedAt: null });
++    }
++    return { status: 200, body: show(updated) };
+   });
+ 
+   router.add("DELETE", "/todos/:id", ({ params }) => {
+diff --git a/src/validate.js b/src/validate.js
+index e4135ad..90e6ae9 100644
+--- a/src/validate.js
++++ b/src/validate.js
+@@ -2,12 +2,13 @@ import { badRequest } from "./errors.js";
+ 
+ const PRIORITIES = ["low", "medium", "high"];
+ const MAX_TAGS = 10;
++export const REPEAT_RULES = ["daily", "weekly", "monthly"];
+ const ISO_WITH_OFFSET = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
+ 
+ // Due dates are kept as the text we show: "YYYY-MM-DD HH:mm" in the server's time zone.
+ // That text also sorts correctly as a plain string.
+ const pad = (n) => String(n).padStart(2, "0");
+-const dueText = (d) =>
++export const dueText = (d) =>
+   `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+ 
+ // One check per field; each returns the cleaned value or throws a 400.
+@@ -42,6 +43,12 @@ const FIELDS = {
+     if (!date || Number.isNaN(date.getTime())) throw badRequest("dueDate must be an ISO date-time with an offset");
+     return dueText(date);
+   },
++  repeat(value) {
++    if (value !== null && !REPEAT_RULES.includes(value)) {
++      throw badRequest(`repeat must be null or one of ${REPEAT_RULES.join(", ")}`);
++    }
++    return value;
++  },
+ };
+ 
+ function check(body, allowed) {
+@@ -55,16 +62,18 @@ function check(body, allowed) {
+ }
+ 
+ export function validateNew(body) {
+-  const fields = check(body, ["title", "priority", "tags", "dueDate"]);
++  const fields = check(body, ["title", "priority", "tags", "dueDate", "repeat"]);
+   if (!("title" in fields)) throw badRequest("title is required");
++  if (fields.repeat && !fields.dueDate) throw badRequest("repeat needs a dueDate");
+   return {
+     title: fields.title,
+     priority: fields.priority ?? "medium",
+     tags: fields.tags ?? [],
+     dueDate: fields.dueDate ?? null,
++    repeat: fields.repeat ?? null,
+   };
+ }
+ 
+ export function validatePatch(body) {
+-  return check(body, ["title", "done", "priority", "tags", "dueDate"]);
++  return check(body, ["title", "done", "priority", "tags", "dueDate", "repeat"]);
+ }
+diff --git a/test/due.test.js b/test/due.test.js
+index 9fabedc..99ce58b 100644
+--- a/test/due.test.js
++++ b/test/due.test.js
+@@ -33,3 +33,12 @@ test("sort=due: earliest first, no due date last", async () => {
+   await api.patch("/todos/3", { done: true });
+   assert.deepEqual(ids(await api.get("/todos?sort=due&done=false")), [4, 1, 2]);
+ });
++
++test("completing a repeating todo creates the next one", async () => {
++  const api = makeApp();
++  await api.post("/todos", { title: "pay card", dueDate: "2027-01-31T17:00Z", repeat: "monthly" });
++  await api.patch("/todos/1", { done: true });
++  const next = (await api.get("/todos/2")).body;
++  assert.deepEqual([next.title, next.dueDate, next.repeat], ["pay card", "2027-02-28 12:00", "monthly"]);
++  assert.equal((await api.post("/todos", { title: "x", repeat: "daily" })).status, 400);
++});

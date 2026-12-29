@@ -1,0 +1,78 @@
+diff --git a/src/query.js b/src/query.js
+index b631300..ed32e45 100644
+--- a/src/query.js
++++ b/src/query.js
+@@ -1,15 +1,15 @@
+ // A reusable helper for list endpoints: named filters, named sort keys, then paging.
+ //
+-//   filters:     { name: (value) => predicate | null }  applied when ?name= is present
++//   filters:     { name: (value, context) => predicate | null }  applied when ?name= is present
+ //   comparators: { name: (a, b) => number }             chosen by ?sort=name; ties by id
+ import { badRequest } from "./errors.js";
+ 
+-export function applyQuery(items, query, { filters = {}, comparators = {}, defaultSort }) {
++export function applyQuery(items, query, { filters = {}, comparators = {}, defaultSort, context = {} }) {
+   let out = items;
+   for (const [name, make] of Object.entries(filters)) {
+     const value = query.get(name);
+     if (value === null) continue;
+-    const keep = make(value);
++    const keep = make(value, context);
+     if (keep) out = out.filter(keep);
+   }
+   const sort = query.get("sort") ?? defaultSort;
+diff --git a/src/routes/todos.js b/src/routes/todos.js
+index a3a709e..0e89584 100644
+--- a/src/routes/todos.js
++++ b/src/routes/todos.js
+@@ -3,11 +3,12 @@ import { badRequest, notFound } from "../errors.js";
+ import { applyQuery, byNumber } from "../query.js";
+ import { validateNew, validatePatch } from "../validate.js";
+ 
+-const list = (todos, query) =>
+-  applyQuery(todos, query, { filters: FILTERS, comparators: SORTS, defaultSort: "created" }).map(present);
++const list = (todos, query, now) =>
++  applyQuery(todos, query, { filters: FILTERS, comparators: SORTS, defaultSort: "created", context: { now } })
++    .map(present);
+ 
+ export function todoRoutes(router, { store, clock }) {
+-  router.add("GET", "/todos", ({ query }) => ({ status: 200, body: list(store.all(), query) }));
++  router.add("GET", "/todos", ({ query }) => ({ status: 200, body: list(store.all(), query, clock().getTime()) }));
+ 
+   router.add("POST", "/todos", ({ body }) => {
+     const fields = validateNew(body);
+@@ -53,6 +54,11 @@ const FILTERS = {
+     const tag = value.toLowerCase();
+     return tag ? (t) => t.tags.some((x) => x.toLowerCase() === tag) : null;
+   },
++  overdue(value, { now }) {
++    if (value !== "true" && value !== "false") throw badRequest("overdue must be true or false");
++    const overdue = (t) => !t.done && t.dueAt != null && t.dueAt < now;
++    return value === "true" ? overdue : (t) => !overdue(t);
++  },
+ };
+ 
+ const SORTS = {
+diff --git a/test/due.test.js b/test/due.test.js
+index 7c7ce4f..01c7d8f 100644
+--- a/test/due.test.js
++++ b/test/due.test.js
+@@ -33,3 +33,18 @@ test("sort=due: earliest instant first, no due date last", async () => {
+   await api.patch("/todos/3", { done: true });
+   assert.deepEqual(ids(await api.get("/todos?sort=due&done=false")), [4, 1, 2]);
+ });
++
++test("overdue: not done and due before now", async () => {
++  const api = makeApp({ now: "2027-01-14T15:00:00.000Z" });
++  await seed(api, [
++    { title: "late", dueDate: "2027-01-14T14:59Z" },
++    { title: "now", dueDate: "2027-01-14T15:00Z" },
++    { title: "later", dueDate: "2027-01-15T08:00+09:00" },
++    { title: "none" },
++    { title: "done", dueDate: "2027-01-01T00:00Z" },
++  ]);
++  await api.patch("/todos/5", { done: true });
++  assert.deepEqual(ids(await api.get("/todos?overdue=true")), [1]);
++  assert.deepEqual(ids(await api.get("/todos?overdue=false")), [2, 3, 4, 5]);
++  assert.equal((await api.get("/todos?overdue=yes")).status, 400);
++});

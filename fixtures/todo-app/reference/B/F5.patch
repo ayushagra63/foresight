@@ -1,0 +1,132 @@
+diff --git a/src/recurrence.js b/src/recurrence.js
+new file mode 100644
+index 0000000..86816ef
+--- /dev/null
++++ b/src/recurrence.js
+@@ -0,0 +1,14 @@
++// The next due instant of a repeating todo, at the same UTC time of day.
++const DAY_MS = 24 * 60 * 60 * 1000;
++
++export const RULES = ["daily", "weekly", "monthly"];
++
++export function nextDue(ms, rule) {
++  if (rule === "daily") return ms + DAY_MS;
++  if (rule === "weekly") return ms + 7 * DAY_MS;
++  const d = new Date(ms);
++  const y = d.getUTCFullYear(), m = d.getUTCMonth() + 1;
++  const lastDay = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(); // last day of the next month
++  return Date.UTC(y, m, Math.min(d.getUTCDate(), lastDay), d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds(),
++    d.getUTCMilliseconds());
++}
+diff --git a/src/routes/todos.js b/src/routes/todos.js
+index a3a709e..999570c 100644
+--- a/src/routes/todos.js
++++ b/src/routes/todos.js
+@@ -1,6 +1,7 @@
+ import { toIso } from "../dates.js";
+ import { badRequest, notFound } from "../errors.js";
+ import { applyQuery, byNumber } from "../query.js";
++import { nextDue } from "../recurrence.js";
+ import { validateNew, validatePatch } from "../validate.js";
+ 
+ const list = (todos, query) =>
+@@ -23,7 +24,15 @@ export function todoRoutes(router, { store, clock }) {
+     const changes = validatePatch(body);
+     const now = clock().toISOString();
+     if ("done" in changes && changes.done !== todo.done) changes.completedAt = changes.done ? now : null;
+-    return { status: 200, body: present(store.update(todo.id, { ...changes, updatedAt: now })) };
++    const after = { ...todo, ...changes };
++    if (after.repeat && after.dueAt == null) throw badRequest("repeat needs a dueDate");
++    const updated = store.update(todo.id, { ...changes, updatedAt: now });
++    if (after.repeat && changes.done === true && !todo.done) {
++      const { title, priority, tags, repeat } = updated;
++      const next = { title, priority, tags, dueAt: nextDue(updated.dueAt, repeat), repeat };
++      store.insert({ ...next, done: false, createdAt: now, updatedAt: now, completedAt: null });
++    }
++    return { status: 200, body: present(updated) };
+   });
+ 
+   router.add("DELETE", "/todos/:id", ({ params }) => {
+@@ -63,5 +72,5 @@ const SORTS = {
+ 
+ // Stored todos keep dueAt (epoch ms); clients see dueDate as an ISO string in UTC.
+ function present({ dueAt, ...todo }) {
+-  return { ...todo, dueDate: toIso(dueAt) };
++  return { ...todo, dueDate: toIso(dueAt), repeat: todo.repeat ?? null };
+ }
+diff --git a/src/validate.js b/src/validate.js
+index d67a49d..2811def 100644
+--- a/src/validate.js
++++ b/src/validate.js
+@@ -1,5 +1,6 @@
+ import { parseInstant } from "./dates.js";
+ import { badRequest } from "./errors.js";
++import { RULES } from "./recurrence.js";
+ 
+ const PRIORITIES = ["low", "medium", "high"];
+ const MAX_TAGS = 10;
+@@ -33,6 +34,10 @@ const FIELDS = {
+   dueDate(value) {
+     return value === null ? null : parseInstant(value, "dueDate");
+   },
++  repeat(value) {
++    if (value !== null && !RULES.includes(value)) throw badRequest(`repeat must be null or one of ${RULES.join(", ")}`);
++    return value;
++  },
+ };
+ 
+ function check(body, allowed) {
+@@ -46,17 +51,19 @@ function check(body, allowed) {
+ }
+ 
+ export function validateNew(body) {
+-  const fields = check(body, ["title", "priority", "tags", "dueDate"]);
++  const fields = check(body, ["title", "priority", "tags", "dueDate", "repeat"]);
+   if (!("title" in fields)) throw badRequest("title is required");
++  if (fields.repeat && !fields.dueDate) throw badRequest("repeat needs a dueDate");
+   return {
+     title: fields.title,
+     priority: fields.priority ?? "medium",
+     tags: fields.tags ?? [],
+     dueAt: fields.dueDate ?? null,
++    repeat: fields.repeat ?? null,
+   };
+ }
+ 
+ export function validatePatch(body) {
+-  const { dueDate, ...changes } = check(body, ["title", "done", "priority", "tags", "dueDate"]);
++  const { dueDate, ...changes } = check(body, ["title", "done", "priority", "tags", "dueDate", "repeat"]);
+   return dueDate === undefined ? changes : { ...changes, dueAt: dueDate };
+ }
+diff --git a/test/recurrence.test.js b/test/recurrence.test.js
+new file mode 100644
+index 0000000..f6db443
+--- /dev/null
++++ b/test/recurrence.test.js
+@@ -0,0 +1,26 @@
++import assert from "node:assert/strict";
++import { test } from "node:test";
++import { nextDue } from "../src/recurrence.js";
++import { makeApp } from "./helpers.js";
++
++const next = (iso, rule) => new Date(nextDue(Date.parse(iso), rule)).toISOString();
++
++test("next due instant per rule", () => {
++  assert.equal(next("2027-01-10T09:00:00Z", "daily"), "2027-01-11T09:00:00.000Z");
++  assert.equal(next("2027-01-10T09:00:00Z", "weekly"), "2027-01-17T09:00:00.000Z");
++  assert.equal(next("2027-01-31T17:00:00Z", "monthly"), "2027-02-28T17:00:00.000Z");
++  assert.equal(next("2027-12-15T17:00:00Z", "monthly"), "2028-01-15T17:00:00.000Z");
++});
++
++test("completing a repeating todo creates the next one", async () => {
++  const api = makeApp();
++  await api.post("/todos", { title: "water plants", dueDate: "2027-01-10T09:00Z", repeat: "daily", tags: ["home"] });
++  await api.patch("/todos/1", { done: true });
++  await api.patch("/todos/1", { done: true });
++  const all = (await api.get("/todos")).body;
++  assert.equal(all.length, 2);
++  const { title, dueDate, repeat, done } = all[1];
++  assert.deepEqual([title, dueDate, repeat, done], ["water plants", "2027-01-11T09:00:00.000Z", "daily", false]);
++  assert.equal((await api.post("/todos", { title: "x", repeat: "daily" })).status, 400);
++  assert.equal((await api.post("/todos", { title: "x", dueDate: "2027-01-10T09:00Z", repeat: "yearly" })).status, 400);
++});

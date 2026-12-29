@@ -1,0 +1,157 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Lena Ortiz <lena@example.com>
+Date: Wed, 6 May 2026 09:05:00 -0400
+Subject: TODO-19: injectable clock (FAKE_NOW) for deterministic tests
+
+Nothing reads new Date() for 'now' any more; the app gets a clock.
+
+diff --git a/src/app.js b/src/app.js
+index ddc8ab3..2da253a 100644
+--- a/src/app.js
++++ b/src/app.js
+@@ -1,14 +1,15 @@
+ import { HttpError } from "./errors.js";
+ import { createRouter } from "./router.js";
++import { systemClock } from "./clock.js";
+ import { health } from "./routes/health.js";
+ import { todoRoutes } from "./routes/todos.js";
+ 
+ // The app is a plain request handler: { method, url, body } in, { status, body } out.
+ // src/server.js adapts it to node:http; tests call handle() directly.
+-export function createApp({ store }) {
++export function createApp({ store, clock = systemClock }) {
+   const router = createRouter();
+   router.add("GET", "/health", health);
+-  todoRoutes(router, { store });
++  todoRoutes(router, { store, clock });
+ 
+   return {
+     async handle({ method, url, body }) {
+diff --git a/src/clock.js b/src/clock.js
+new file mode 100644
+index 0000000..c0129f7
+--- /dev/null
++++ b/src/clock.js
+@@ -0,0 +1,12 @@
++// The app never calls new Date() for "now" directly, so tests can pin time.
++export const systemClock = () => new Date();
++
++export function fixedClock(iso) {
++  const at = new Date(iso);
++  if (Number.isNaN(at.getTime())) throw new Error(`invalid FAKE_NOW: ${iso}`);
++  return () => new Date(at.getTime());
++}
++
++export function clockFromEnv(env) {
++  return env.FAKE_NOW ? fixedClock(env.FAKE_NOW) : systemClock;
++}
+diff --git a/src/routes/todos.js b/src/routes/todos.js
+index 8bb758d..67c5e43 100644
+--- a/src/routes/todos.js
++++ b/src/routes/todos.js
+@@ -1,12 +1,12 @@
+ import { badRequest, notFound } from "../errors.js";
+ import { validateNew, validatePatch } from "../validate.js";
+ 
+-export function todoRoutes(router, { store }) {
++export function todoRoutes(router, { store, clock }) {
+   router.add("GET", "/todos", ({ query }) => ({ status: 200, body: listTodos(store.all(), query) }));
+ 
+   router.add("POST", "/todos", ({ body }) => {
+     const fields = validateNew(body);
+-    const now = new Date().toString();
++    const now = clock().toString();
+     const todo = { ...fields, done: false, createdAt: now, completedAt: null };
+     return { status: 201, body: store.insert(todo) };
+   });
+@@ -16,7 +16,7 @@ export function todoRoutes(router, { store }) {
+   router.add("PATCH", "/todos/:id", ({ params, body }) => {
+     const todo = find(store, params.id);
+     const changes = validatePatch(body);
+-    const now = new Date().toISOString();
++    const now = clock().toISOString();
+     if ("done" in changes && changes.done !== todo.done) changes.completedAt = changes.done ? now : null;
+     return { status: 200, body: store.update(todo.id, changes) };
+   });
+diff --git a/src/server.js b/src/server.js
+index c02b4fd..6f385b9 100644
+--- a/src/server.js
++++ b/src/server.js
+@@ -1,12 +1,14 @@
+ // Process entry. Environment:
+ //   PORT       TCP port on 127.0.0.1 (default 3000)
+ //   DATA_FILE  JSON file to keep todos in (unset: memory only)
++//   FAKE_NOW   pin the clock to this ISO instant (tests and demos)
+ import { createServer } from "node:http";
+ import { createApp } from "./app.js";
++import { clockFromEnv } from "./clock.js";
+ import { createStore } from "./store.js";
+ 
+ const store = createStore({ file: process.env.DATA_FILE });
+-const app = createApp({ store });
++const app = createApp({ store, clock: clockFromEnv(process.env) });
+ 
+ const server = createServer(async (req, res) => {
+   let raw = "";
+diff --git a/test/clock.test.js b/test/clock.test.js
+new file mode 100644
+index 0000000..34dfbc5
+--- /dev/null
++++ b/test/clock.test.js
+@@ -0,0 +1,16 @@
++import assert from "node:assert/strict";
++import { test } from "node:test";
++import { clockFromEnv, fixedClock, systemClock } from "../src/clock.js";
++
++test("a fixed clock always returns the same instant, as a fresh Date", () => {
++  const clock = fixedClock("2026-05-01T08:00:00Z");
++  const a = clock();
++  a.setFullYear(1999);
++  assert.equal(clock().toISOString(), "2026-05-01T08:00:00.000Z");
++});
++
++test("FAKE_NOW selects the fixed clock", () => {
++  assert.equal(clockFromEnv({ FAKE_NOW: "2026-05-01T08:00:00Z" })().toISOString(), "2026-05-01T08:00:00.000Z");
++  assert.equal(clockFromEnv({}), systemClock);
++  assert.throws(() => fixedClock("soon"), /invalid FAKE_NOW/);
++});
+diff --git a/test/helpers.js b/test/helpers.js
+index cfca316..3cbc376 100644
+--- a/test/helpers.js
++++ b/test/helpers.js
+@@ -1,9 +1,12 @@
+ // Test helpers: an app with an in-memory store and a fixed clock.
+ import { createApp } from "../src/app.js";
++import { fixedClock } from "../src/clock.js";
+ import { createStore } from "../src/store.js";
+ 
+-export function makeApp() {
+-  const app = createApp({ store: createStore() });
++export const NOW = "2026-06-01T12:00:00.000Z";
++
++export function makeApp({ now = NOW, file } = {}) {
++  const app = createApp({ store: createStore({ file }), clock: fixedClock(now) });
+   const call = (method, url, body) => app.handle({ method, url, body });
+   return {
+     get: (url) => call("GET", url),
+diff --git a/test/todos.test.js b/test/todos.test.js
+index 6b40ca1..20ef13b 100644
+--- a/test/todos.test.js
++++ b/test/todos.test.js
+@@ -1,6 +1,6 @@
+ import assert from "node:assert/strict";
+ import { test } from "node:test";
+-import { makeApp } from "./helpers.js";
++import { makeApp, NOW } from "./helpers.js";
+ 
+ test("create, read, update and delete a todo", async () => {
+   const api = makeApp();
+@@ -47,7 +47,7 @@ test("completedAt follows done", async () => {
+   const api = makeApp();
+   await api.post("/todos", { title: "a" });
+   assert.equal((await api.get("/todos/1")).body.completedAt, null);
+-  assert.ok((await api.patch("/todos/1", { done: true })).body.completedAt);
++  assert.equal((await api.patch("/todos/1", { done: true })).body.completedAt, NOW);
+   assert.equal((await api.patch("/todos/1", { done: false })).body.completedAt, null);
+ });
+ 

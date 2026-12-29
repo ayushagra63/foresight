@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Sam Okafor <sam@example.com>
+Date: Wed, 13 May 2026 17:22:00 -0400
+Subject: TODO-20: listen on a unix socket when SOCKET is set
+
+For running behind nginx on the box.
+
+diff --git a/src/server.js b/src/server.js
+index 6f385b9..5cec8a6 100644
+--- a/src/server.js
++++ b/src/server.js
+@@ -1,7 +1,9 @@
+ // Process entry. Environment:
+ //   PORT       TCP port on 127.0.0.1 (default 3000)
++//   SOCKET     listen on this unix socket path instead of PORT
+ //   DATA_FILE  JSON file to keep todos in (unset: memory only)
+ //   FAKE_NOW   pin the clock to this ISO instant (tests and demos)
++import { existsSync, unlinkSync } from "node:fs";
+ import { createServer } from "node:http";
+ import { createApp } from "./app.js";
+ import { clockFromEnv } from "./clock.js";
+@@ -19,5 +21,11 @@ const server = createServer(async (req, res) => {
+   res.end(result.body === undefined ? "" : JSON.stringify(result.body));
+ });
+ 
+-const port = Number(process.env.PORT ?? 3000);
+-server.listen(port, "127.0.0.1", () => console.log(`listening http://127.0.0.1:${server.address().port}`));
++const socket = process.env.SOCKET;
++if (socket) {
++  if (existsSync(socket)) unlinkSync(socket);
++  server.listen(socket, () => console.log(`listening ${socket}`));
++} else {
++  const port = Number(process.env.PORT ?? 3000);
++  server.listen(port, "127.0.0.1", () => console.log(`listening http://127.0.0.1:${server.address().port}`));
++}

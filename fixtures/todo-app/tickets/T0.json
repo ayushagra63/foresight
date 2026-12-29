@@ -1,0 +1,19 @@
+{
+  "id": "T0",
+  "family": "extend-entity",
+  "area": "todos/due-date",
+  "title": "Add due dates and sort by them",
+  "story": "As a user, I can give a todo a due date and list my todos by when they are due.",
+  "acceptance": [
+    "Given POST /todos or PATCH /todos/:id with dueDate as an ISO 8601 date-time with an offset (YYYY-MM-DDTHH:mm[:ss[.sss]] followed by Z or +HH:MM or -HH:MM), Then it is stored and every todo response has a dueDate field (null when unset).",
+    "Given a dueDate that is a date only, has no offset, is not a string, or is not a real date-time, Then the response is 400.",
+    "Given PATCH /todos/:id with dueDate: null, Then the due date is cleared.",
+    "Given GET /todos?sort=due, Then todos are ordered by due instant ascending, ties by id, and todos without a due date come last in id order; the existing filters (done, q, tag) still apply."
+  ],
+  "interfaceLevel": "http",
+  "rawP": 1.0,
+  "calibratedP": 1.0,
+  "evidence": [
+    "today's ticket TODO-41"
+  ]
+}

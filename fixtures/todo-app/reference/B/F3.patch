@@ -1,0 +1,54 @@
+diff --git a/src/routes/todos.js b/src/routes/todos.js
+index a3a709e..b921f4b 100644
+--- a/src/routes/todos.js
++++ b/src/routes/todos.js
+@@ -9,6 +9,13 @@ const list = (todos, query) =>
+ export function todoRoutes(router, { store, clock }) {
+   router.add("GET", "/todos", ({ query }) => ({ status: 200, body: list(store.all(), query) }));
+ 
++  // For the notification service: open todos due within the next day.
++  router.add("GET", "/reminders", () => {
++    const now = clock().getTime();
++    const due = store.all().filter((t) => !t.done && t.dueAt != null && remindAt(t) <= now && now < t.dueAt);
++    return { status: 200, body: applyQuery(due, new URLSearchParams("sort=due"), { comparators: SORTS }).map(present) };
++  });
++
+   router.add("POST", "/todos", ({ body }) => {
+     const fields = validateNew(body);
+     const now = clock().toISOString();
+@@ -61,7 +68,10 @@ const SORTS = {
+   due: byNumber("dueAt"),
+ };
+ 
++const DAY_MS = 24 * 60 * 60 * 1000;
++const remindAt = (t) => (t.dueAt == null ? null : t.dueAt - DAY_MS);
++
+ // Stored todos keep dueAt (epoch ms); clients see dueDate as an ISO string in UTC.
+ function present({ dueAt, ...todo }) {
+-  return { ...todo, dueDate: toIso(dueAt) };
++  return { ...todo, dueDate: toIso(dueAt), remindAt: toIso(remindAt({ dueAt })) };
+ }
+diff --git a/test/due.test.js b/test/due.test.js
+index 7c7ce4f..6bd2255 100644
+--- a/test/due.test.js
++++ b/test/due.test.js
+@@ -33,3 +33,19 @@ test("sort=due: earliest instant first, no due date last", async () => {
+   await api.patch("/todos/3", { done: true });
+   assert.deepEqual(ids(await api.get("/todos?sort=due&done=false")), [4, 1, 2]);
+ });
++
++test("remindAt is a day before; GET /reminders lists what is due within a day", async () => {
++  const api = makeApp({ now: "2027-01-14T15:00:00.000Z" });
++  await seed(api, [
++    { title: "soon", dueDate: "2027-01-15T14:00Z" },
++    { title: "past", dueDate: "2027-01-14T12:00Z" },
++    { title: "later", dueDate: "2027-01-16T00:00Z" },
++    { title: "sooner", dueDate: "2027-01-15T11:00Z" },
++    { title: "none" },
++  ]);
++  assert.equal((await api.get("/todos/1")).body.remindAt, "2027-01-14T14:00:00.000Z");
++  assert.equal((await api.get("/todos/5")).body.remindAt, null);
++  assert.deepEqual(ids(await api.get("/reminders")), [4, 1]);
++  await api.patch("/todos/4", { done: true });
++  assert.deepEqual(ids(await api.get("/reminders")), [1]);
++});

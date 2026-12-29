@@ -1,0 +1,56 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Lena Ortiz <lena@example.com>
+Date: Wed, 3 Jun 2026 11:11:00 -0400
+Subject: TODO-23: pagination with limit and offset
+
+
+diff --git a/src/routes/todos.js b/src/routes/todos.js
+index 31bad33..51726ec 100644
+--- a/src/routes/todos.js
++++ b/src/routes/todos.js
+@@ -50,5 +50,20 @@ function listTodos(todos, query) {
+   if (sort === "title") {
+     items = [...items].sort((a, b) => a.title.localeCompare(b.title, "en", { sensitivity: "base" }) || a.id - b.id);
+   }
+-  return items;
++  return paginate(items, query);
++}
++
++function paginate(items, query) {
++  const offset = intParam(query, "offset", 0);
++  const limit = intParam(query, "limit", items.length);
++  if (offset > items.length) throw badRequest("offset out of range");
++  return items.slice(offset, offset + limit);
++}
++
++function intParam(query, name, fallback) {
++  const raw = query.get(name);
++  if (raw === null) return fallback;
++  const n = Number(raw);
++  if (!Number.isInteger(n) || n < 0) throw badRequest(`${name} must be a non-negative integer`);
++  return n;
+ }
+diff --git a/test/list.test.js b/test/list.test.js
+index 0f99cff..0c5a154 100644
+--- a/test/list.test.js
++++ b/test/list.test.js
+@@ -38,3 +38,19 @@ test("sort by title, ties by id", async () => {
+   await seed(api, ["pears", "Apples", "apples", "figs"]);
+   assert.deepEqual(ids(await api.get("/todos?sort=title")), [2, 3, 4, 1]);
+ });
++
++test("limit and offset", async () => {
++  const api = makeApp();
++  await seed(api, ["a", "b", "c", "d", "e"]);
++  assert.deepEqual(ids(await api.get("/todos?limit=2")), [1, 2]);
++  assert.deepEqual(ids(await api.get("/todos?limit=2&offset=3")), [4, 5]);
++  assert.equal((await api.get("/todos?limit=-1")).status, 400);
++  assert.equal((await api.get("/todos?offset=x")).status, 400);
++});
++
++test("filters, sort and paging combine", async () => {
++  const api = makeApp();
++  await seed(api, [{ title: "b", tags: ["x"] }, "a", { title: "a", tags: ["x"] }, { title: "c", tags: ["x"] }]);
++  await api.patch("/todos/4", { done: true });
++  assert.deepEqual(ids(await api.get("/todos?done=false&tag=x&sort=title&limit=1")), [3]);
++});

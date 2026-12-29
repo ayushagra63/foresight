@@ -1,0 +1,20 @@
+{
+  "id": "F2",
+  "family": "query-variant",
+  "area": "todos/query",
+  "title": "Sort by priority, then due date",
+  "story": "As a user, I see my most important todos first, and within the same priority the most urgent first.",
+  "acceptance": [
+    "Given GET /todos?sort=priority,due, Then todos are ordered high, medium, low; within a priority by due instant ascending, with todos without a due date last in their group; remaining ties by id.",
+    "Given GET /todos?sort=priority, Then todos are ordered high, medium, low, ties by id.",
+    "Given sort=priority,due together with done=false or the other filters, Then they combine.",
+    "Given the existing sort values (created, title, due), Then they behave as before."
+  ],
+  "interfaceLevel": "http",
+  "rawP": 0.7,
+  "calibratedP": 0.7,
+  "evidence": [
+    "TODO-12: add priority (low, medium, high)",
+    "TODO-22: sort by title"
+  ]
+}

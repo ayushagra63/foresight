@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Maya Chen <maya@example.com>
+Date: Tue, 26 May 2026 14:49:00 -0400
+Subject: TODO-22: sort by title
+
+
+diff --git a/src/routes/todos.js b/src/routes/todos.js
+index 67c5e43..31bad33 100644
+--- a/src/routes/todos.js
++++ b/src/routes/todos.js
+@@ -46,5 +46,9 @@ function listTodos(todos, query) {
+   if (q) items = items.filter((t) => t.title.toLowerCase().includes(q));
+   const tag = query.get("tag");
+   if (tag) items = items.filter((t) => t.tags.includes(tag));
++  const sort = query.get("sort");
++  if (sort === "title") {
++    items = [...items].sort((a, b) => a.title.localeCompare(b.title, "en", { sensitivity: "base" }) || a.id - b.id);
++  }
+   return items;
+ }
+diff --git a/test/list.test.js b/test/list.test.js
+index 980d062..0f99cff 100644
+--- a/test/list.test.js
++++ b/test/list.test.js
+@@ -32,3 +32,9 @@ test("tag filter", async () => {
+   assert.deepEqual(ids(await api.get("/todos?tag=work")), [2, 3]);
+   assert.deepEqual(ids(await api.get("/todos?tag=home")), [3]);
+ });
++
++test("sort by title, ties by id", async () => {
++  const api = makeApp();
++  await seed(api, ["pears", "Apples", "apples", "figs"]);
++  assert.deepEqual(ids(await api.get("/todos?sort=title")), [2, 3, 4, 1]);
++});

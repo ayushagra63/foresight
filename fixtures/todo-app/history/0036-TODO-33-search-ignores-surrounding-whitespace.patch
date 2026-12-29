@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Lena Ortiz <lena@example.com>
+Date: Tue, 6 Oct 2026 10:40:00 -0400
+Subject: TODO-33: search ignores surrounding whitespace
+
+
+diff --git a/src/routes/todos.js b/src/routes/todos.js
+index 7dc9f84..b5a9675 100644
+--- a/src/routes/todos.js
++++ b/src/routes/todos.js
+@@ -42,7 +42,7 @@ function listTodos(todos, query) {
+     if (done !== "true" && done !== "false") throw badRequest("done must be true or false");
+     items = items.filter((t) => t.done === (done === "true"));
+   }
+-  const q = query.get("q")?.toLowerCase();
++  const q = query.get("q")?.trim().toLowerCase();
+   if (q) items = items.filter((t) => t.title.toLowerCase().includes(q));
+   const tag = query.get("tag")?.toLowerCase();
+   if (tag) items = items.filter((t) => t.tags.some((x) => x.toLowerCase() === tag));
+diff --git a/test/list.test.js b/test/list.test.js
+index 702b6d1..69dfe7a 100644
+--- a/test/list.test.js
++++ b/test/list.test.js
+@@ -15,6 +15,7 @@ test("search by title ignores case", async () => {
+   const api = makeApp();
+   await seed(api, ["Buy milk", "call Bob", "buy bread"]);
+   assert.deepEqual(ids(await api.get("/todos?q=BUY")), [1, 3]);
++  assert.deepEqual(ids(await api.get("/todos?q=%20bob%20")), [2]);
+ });
+ 
+ test("tag filter", async () => {

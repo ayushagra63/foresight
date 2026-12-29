@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Sam Okafor <sam@example.com>
+Date: Tue, 20 Oct 2026 13:09:00 -0400
+Subject: TODO-34: JSON 404 for unknown routes
+
+
+diff --git a/src/app.js b/src/app.js
+index 2da253a..d746a96 100644
+--- a/src/app.js
++++ b/src/app.js
+@@ -15,7 +15,7 @@ export function createApp({ store, clock = systemClock }) {
+     async handle({ method, url, body }) {
+       const { pathname, searchParams } = new URL(url, "http://localhost");
+       const found = router.match(method, pathname);
+-      if (!found) return { status: 404 };
++      if (!found) return { status: 404, body: { error: "not found" } };
+       try {
+         return await found.handler({ params: found.params, query: searchParams, body });
+       } catch (e) {
+diff --git a/test/health.test.js b/test/health.test.js
+index 860b598..2783d93 100644
+--- a/test/health.test.js
++++ b/test/health.test.js
+@@ -7,3 +7,9 @@ test("GET /health", async () => {
+   const app = createApp({ store: createStore() });
+   assert.deepEqual(await app.handle({ method: "GET", url: "/health" }), { status: 200, body: { ok: true } });
+ });
++
++test("unknown routes give a JSON 404", async () => {
++  const app = createApp({ store: createStore() });
++  assert.deepEqual(await app.handle({ method: "GET", url: "/nope" }), { status: 404, body: { error: "not found" } });
++  assert.equal((await app.handle({ method: "PUT", url: "/todos/1" })).status, 404);
++});

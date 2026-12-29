@@ -196,3 +196,67 @@ batch whose estimate exceeds the remaining budget stops at C3.
   `erfc`/Phi mix-up). From now on, acceptance tests are written first, hashed in `docs/acceptance.sha256`, and only
   changed on purpose; check with `shasum -a 256 -c docs/acceptance.sha256`.
 
+## D16. Golden fixture design (M2)
+
+- **Oracles drive the app as a process, over HTTP on a unix socket.** Measured on srt 0.0.84: inside the
+  sandbox, `listen()` on TCP fails with EPERM by default. `network.allowLocalBinding: true` makes loopback work
+  (external stays denied) but also allows outbound to *any* localhost port on the host, so one world could reach
+  another world's server or a host service: rejected. `network.allowUnixSockets: [forkDir]` serves HTTP over a
+  socket inside the fork while TCP stays fully denied: chosen for M4, when oracles must run agent-written code in
+  the sandbox. In M2, oracles run outside the sandbox (every app version is ours), and the app's own tests call the
+  request handler directly, so the smoke check needs no sockets. Still to test at M4: a fork cannot connect to
+  another fork's socket, and the 104-byte socket-path limit (D13) with deep fork paths.
+- **Two-phase oracles.** Each oracle has a prelude, run on the world *before* the ticket, that creates "production
+  data", and a check, run on the world after it, on the same data file. This makes "existing data keeps working"
+  part of every ticket, and it is what makes F4 fail in Design A for a real reason: A's local-time text cannot
+  tell apart the two 01:30s of the DST fall-back hour. The acceptance test proves that loss directly.
+- **Exit codes:** 0 pass, 1 assertion failed (red for the right reason), 2 harness error (start, crash, timeout).
+  M2 requires red to be code 1 in the check phase.
+- **Future oracles are red in A, B and A-utc, not in base.** Their preludes need T0's `dueDate`, so base fails in
+  the prelude. The brief's bar is "red in both worlds"; base is covered by the T0 oracle, red in base and green in
+  A, B and A-utc.
+- **Brief conflict, still open:** brief section 0 and M2 say "F4 is a surprise in A", but 5.10 defines a surprise
+  as failing in every world. In `tm decide` (A and B) F4 fails only in A, so it is a **cliff**; it is a surprise only
+  in `tm check` of A alone. `expected.json` records it as "cliff; surprise when A is checked alone". M4's "all flag
+  F4" is read as "flagged as a cliff or a surprise".
+- **Hashed:** `acceptance.test.ts`, `expected.json`, `SPEC.md`, `oracles/*`, `tickets/*`.
+- **Found while building it (M2):** `forkWorld` left the fork's git index stat-dirty (the clone gets new mtimes),
+  so `git apply --index` failed with "does not match index". Fixed in `packages/sandbox/src/world.ts` (refresh the
+  index inside the timed fork); regression test in `packages/sandbox/test/world.test.ts` fails without the fix.
+- **For M4's meter:** a ticket can contradict a design's own test. F4 makes a `dueDate` without an offset valid,
+  and B's and A-utc's T0 tests assert it gives 400, so their F4 references update that test. "Every originally
+  passing test still passes" needs a rule for tests the ticket itself contradicts (likely: the maintainer may
+  change them, and the change is reported).
+- **The first draft of the fixture was hollow:** the hashed test caught it, and it was rewritten from scratch. History is authored from a marker tree plus a generator, kept outside the repo
+  at `~/.claude/features/foresight/m2-authoring/` (`python3 gen.py <outdir>` regenerates `history/`).
+
+## D17. Distribution: one marketplace (IdeaToProd's), two plugins (overrides brief 1.1 and 7)
+
+- **Decision (2026-12-28):** the IdeaToProd marketplace (`.claude-plugin/marketplace.json` in
+  `ayushagra63/IdeaToProd`) lists two plugins: `idea-to-prod` (unchanged, zero dependencies) and `foresight` (Time
+  Machine and Judgment Twin, with its own `package.json` and dependencies). Foresight's code lives in its own
+  folder or repo, the only place dependencies are allowed. Never add a dependency to IdeaToProd.
+- **IdeaToProd side, text and command calls only:** before any Foresight step, check that the `foresight` command
+  exists; if it is missing, IdeaToProd works exactly as today and every Twin gate falls back to a normal `ask`.
+  The first time Phase 1 has two or more design options and Foresight is missing, ask once (AskUserQuestion):
+  install the optional plugin? Options Yes / Not now / Never ask again. "Never ask again" is stored in
+  `~/.config/idea-to-prod/` with a config key, validation in `tools/config.js`, and a self-test. Installing always
+  needs the user's yes and is never done automatically. IdeaToProd's AGENTS.md and CONTRIBUTING.md apply.
+- **Foresight's own agents run outside Claude Code**, so IdeaToProd's guard does not protect them. Their sandbox is
+  M1 work: no network (`sandbox.test.ts` curl and raw TCP), temp copies only (`world.test.ts`, other worlds
+  unreadable), spend cap (`runner.test.ts` budget guard), and no git push (`sandbox.test.ts` "git push fails, to a
+  network remote and to a local repo outside the fork", added 2026-12-28; a control run outside the sandbox
+  pushes, so the test is not vacuous).
+- **Checked against the Claude Code docs (code.claude.com/docs/en/plugin-marketplaces, plugins/loading,
+  plugins/manifest-reference), three differences from the plan:**
+  1. There is no `--marketplace` flag. The commands are `/plugin marketplace add ayushagra63/IdeaToProd`, then
+     `/plugin install foresight@idea-to-prod` (the marketplace's `name` is `idea-to-prod`).
+  2. Claude Code installs a plugin's Node dependencies itself at install and update, but only when the plugin root
+     has `package.json` plus an npm lockfile (`package-lock.json` v2/3 or `npm-shrinkwrap.json`) or `bun.lock`. It
+     skips `pnpm-lock.yaml`. Foresight is a pnpm workspace with `workspace:*` links, which npm cannot install.
+     So the published plugin needs an npm-installable root (for example, a built bundle plus `package-lock.json`).
+     A manual "one-time npm install" is then only a fallback (`claude plugin update` retries a failed install).
+     Persistent state belongs in `${CLAUDE_PLUGIN_DATA}`; `${CLAUDE_PLUGIN_ROOT}` changes on every update.
+  3. `idea-to-prod`'s entry is `"source": "./"`, the whole repo, so a Foresight folder inside the IdeaToProd repo
+     would ship inside the `idea-to-prod` plugin too. A `"source": "github"` entry pointing at a separate Foresight
+     repo avoids that, but needs that repo published (a push: RED, separate yes).

@@ -1,0 +1,22 @@
+{
+  "id": "F4",
+  "family": "cross-cutting",
+  "area": "todos/due-date",
+  "title": "Due dates respect the user's time zone",
+  "story": "As a user in Tokyo, a todo due 'tomorrow' stays due tomorrow in my zone.",
+  "acceptance": [
+    "Given GET /settings, Then it returns { timeZone } with an IANA zone name; the default is UTC.",
+    "Given PUT /settings with { timeZone } set to a valid IANA zone, Then it is saved and returned with 200; an unknown zone gives 400 and changes nothing.",
+    "Given any todo response, Then it has dueLocal: the due instant as wall-clock time in the user's zone, formatted YYYY-MM-DDTHH:mm (null when there is no due date); it follows later zone changes.",
+    "Given a dueDate without an offset (YYYY-MM-DDTHH:mm[:ss]), Then it is read as wall-clock time in the user's zone; dueDate values with an offset keep working as before.",
+    "Given GET /todos?dueOn=YYYY-MM-DD, Then it lists the todos whose due instant falls on that calendar day in the user's zone.",
+    "Given todos that existed before this change, Then each keeps its exact due instant, including due times in the hour that repeats when daylight saving time ends."
+  ],
+  "interfaceLevel": "http",
+  "rawP": 0.5,
+  "calibratedP": 0.5,
+  "evidence": [
+    "TODO-27: store createdAt as UTC; EU users saw the wrong day",
+    "ROADMAP.md: International launch (Q3 2027)"
+  ]
+}
