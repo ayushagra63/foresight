@@ -1,0 +1,199 @@
+fixtures/todo-app/expected.json
+  s_46dff147598575::t_400a1668e89987 11
+  s_46dff147598575::t_35825ffdd25fa6 1-10,12-21
+fixtures/todo-app/reference/A/F3.patch
+  s_46dff147598575::t_db2b4e98b2123d 1-60
+fixtures/todo-app/history/0033-chore-tidy-test-helpers.patch
+  s_46dff147598575::t_19a94e0356fd56 8-27
+  s_46dff147598575::t_38cd3334b3687c 1-7,28-42
+fixtures/todo-app/oracles/F5.oracle.mjs
+  s_46dff147598575::t_5a0532cdc3fb35 1-65
+fixtures/todo-app/history/0027-TODO-25-at-most-10-tags-per-todo.patch
+  s_46dff147598575::t_19a94e0356fd56 28-37
+  s_46dff147598575::t_17f3864add70dc 1-27,38
+fixtures/todo-app/oracles/F4.oracle.mjs
+  s_46dff147598575::t_5a0532cdc3fb35 1-51
+fixtures/todo-app/history/0017-TODO-16-add-tags.patch
+  s_46dff147598575::t_045ebdc316799c 43-46,54-55
+  s_46dff147598575::t_19a94e0356fd56 47
+  s_46dff147598575::t_30418ff25afa12 1-42,48-53,56-71
+fixtures/todo-app/tickets/F3.json
+  s_46dff147598575::t_b074947b199eaf 1-19
+fixtures/todo-app/history/0028-TODO-26-trim-titles.patch
+  s_46dff147598575::t_19a94e0356fd56 21-34
+  s_46dff147598575::t_194441c011a2e7 1-20,35-40
+fixtures/todo-app/history/0026-refactor-move-request-parsing-out-of-server.js.patch
+  s_46dff147598575::t_19a94e0356fd56 10-45
+  s_46dff147598575::t_e3c7c2f3720204 1-9,46-113
+fixtures/todo-app/oracles/run.mjs
+  s_46dff147598575::t_6df832e55e6503 101-105
+  s_46dff147598575::t_88b33b02e61849 1-100,106-130
+fixtures/todo-app/oracles/T0.oracle.mjs
+  s_46dff147598575::t_5a0532cdc3fb35 1-40
+fixtures/todo-app/history/0023-TODO-22-sort-by-title.patch
+  s_46dff147598575::t_19a94e0356fd56 22-25
+  s_46dff147598575::t_64572f35bc17d2 1-21,26-34
+fixtures/todo-app/reference/manifest.json
+  s_46dff147598575::t_228afb11203537 1,22
+  s_46dff147598575::t_e841a6496221f4 2-21
+fixtures/todo-app/history/0036-TODO-33-search-ignores-surrounding-whitespace.patch
+  s_46dff147598575::t_19a94e0356fd56 21
+  s_46dff147598575::t_00f55730b9e7ee 1-20,22-31
+fixtures/todo-app/reference/B/F2.patch
+  s_46dff147598575::t_a35afc92ab38ab 1-76
+fixtures/todo-app/reference/A-utc/F4.patch
+  s_46dff147598575::t_e841a6496221f4 1-322
+fixtures/todo-app/history/0020-TODO-19-injectable-clock-FAKE_NOW-for-deterministic-.patch
+  s_46dff147598575::t_045ebdc316799c 138
+  s_46dff147598575::t_19a94e0356fd56 153
+  s_46dff147598575::t_cbdef70964e8c2 1-137,139-152,154-157
+fixtures/todo-app/reference/B/F1.patch
+  s_46dff147598575::t_a35afc92ab38ab 1-78
+fixtures/todo-app/reference/A/F5.patch
+  s_46dff147598575::t_db2b4e98b2123d 1-116
+fixtures/todo-app/designs/A-utc.patch
+  s_46dff147598575::t_53b384e4e1572f 1-79,82-92,95-127,129-140
+  s_46dff147598575::t_16f74ff34a826e 80-81,93-94,128
+fixtures/todo-app/history/0032-TODO-30-sort-created-and-400-for-unknown-sort-values.patch
+  s_46dff147598575::t_19a94e0356fd56 25-28
+  s_46dff147598575::t_037f134ccfa666 1-24,29-36
+fixtures/todo-app/README.md
+  s_46dff147598575::t_f6a6537b6df25a 1-55
+fixtures/todo-app/history/0034-TODO-31-tag-filter-ignores-case.patch
+  s_46dff147598575::t_19a94e0356fd56 23-28
+  s_46dff147598575::t_5088065a864308 1-22,29-34
+fixtures/todo-app/reference/A/F1.patch
+  s_46dff147598575::t_db2b4e98b2123d 1-74
+fixtures/todo-app/tickets/F4.json
+  s_46dff147598575::t_b074947b199eaf 1-22
+fixtures/todo-app/history/0018-TODO-17-filter-by-tag.patch
+  s_46dff147598575::t_19a94e0356fd56 20-34
+  s_46dff147598575::t_330ca81f90e792 1-19,35-37
+fixtures/todo-app/reference/B/F5.patch
+  s_46dff147598575::t_a35afc92ab38ab 1-132
+fixtures/todo-app/designs/B.patch
+  s_46dff147598575::t_53b384e4e1572f 1-37,39-89,91-105,108-142,144-153,155-181,183-198,200-283
+  s_46dff147598575::t_23378a4a074eca 38,90,106-107,143,154,182,199
+fixtures/todo-app/fixes/A-utc.patch
+  s_46dff147598575::t_53b384e4e1572f 1-64
+docs/acceptance.sha256
+  s_46dff147598575::t_9f6d8d793beb72 3-19
+fixtures/todo-app/reference/B/F4.patch
+  s_46dff147598575::t_a35afc92ab38ab 1-353
+fixtures/todo-app/history/0014-TODO-13-record-completedAt.patch
+  s_46dff147598575::t_19a94e0356fd56 30-42
+  s_46dff147598575::t_ac143dcd43461a 1-29,43-44
+fixtures/todo-app/oracles/lib.mjs
+  s_46dff147598575::t_ab18c25f3cf36f 1-54
+fixtures/todo-app/history/0024-TODO-23-pagination-with-limit-and-offset.patch
+  s_46dff147598575::t_19a94e0356fd56 34-37
+  s_46dff147598575::t_40e394da44a241 1-33,38-56
+fixtures/todo-app/tickets/F2.json
+  s_46dff147598575::t_b074947b199eaf 1-20
+fixtures/todo-app/tickets/F1.json
+  s_46dff147598575::t_b074947b199eaf 1-20
+fixtures/todo-app/reference/B/F3.patch
+  s_46dff147598575::t_a35afc92ab38ab 1-54
+fixtures/todo-app/tickets/T0.json
+  s_46dff147598575::t_b074947b199eaf 1-19
+fixtures/todo-app/scripts/build-repo.mjs
+  s_46dff147598575::t_52b75c3daf77d7 1-56
+fixtures/todo-app/history/0039-TODO-36-offset-past-the-end-returns-an-empty-list.patch
+  s_46dff147598575::t_19a94e0356fd56 20-23
+  s_46dff147598575::t_fdb6b328fc5807 1-19,24-30
+fixtures/todo-app/reference/A/F2.patch
+  s_46dff147598575::t_db2b4e98b2123d 1-58
+docs/decisions.md
+  s_46dff147598575::t_6e6e3631646a5c 223-232
+  s_46dff147598575::t_b587f51b17f1a8 233-263
+  s_46dff147598575::t_226ae71ff3b95a 199-222
+fixtures/todo-app/oracles/F1.oracle.mjs
+  s_46dff147598575::t_5a0532cdc3fb35 1-34
+fixtures/todo-app/history/0029-TODO-27-store-createdAt-as-UTC-EU-users-saw-the-wron.patch
+  s_46dff147598575::t_045ebdc316799c 23-28
+  s_46dff147598575::t_dac934f49a009c 1-22,29-35
+fixtures/todo-app/tickets/F5.json
+  s_46dff147598575::t_b074947b199eaf 1-18
+fixtures/todo-app/SPEC.md
+  s_46dff147598575::t_e74ed7fa73f9db 63,65,67
+  s_46dff147598575::t_25700ca16a20b7 1-62,64,66,68-108
+fixtures/todo-app/oracles/F2.oracle.mjs
+  s_46dff147598575::t_5a0532cdc3fb35 1-36
+fixtures/todo-app/designs/A.patch
+  s_46dff147598575::t_adf7c500c5240b 84-85,131
+  s_46dff147598575::t_775c1b7e9ff335 97-98
+  s_46dff147598575::t_53b384e4e1572f 1-83,86-96,99-130,132-143
+fixtures/todo-app/oracles/F3.oracle.mjs
+  s_46dff147598575::t_124cfc07441098 2,31-37,41,43
+  s_46dff147598575::t_5a0532cdc3fb35 1,3-30,38-40,42,44-45
+fixtures/todo-app/acceptance.test.ts
+  s_46dff147598575::t_99fa435fc88ef1 1-140,142-219
+  s_46dff147598575::t_400a1668e89987 141
+fixtures/todo-app/history/0030-TODO-28-add-updatedAt.patch
+  s_46dff147598575::t_045ebdc316799c 30-33
+  s_46dff147598575::t_422cfaf45684c1 1-29,34-43
+fixtures/todo-app/history/0001-Initial-commit.patch
+  s_46dff147598575::t_c1708f4068cf70 1-42
+fixtures/todo-app/history/0002-TODO-1-minimal-HTTP-server-with-a-health-check.patch
+  s_46dff147598575::t_a8efddd477e728 1-127
+fixtures/todo-app/history/0003-TODO-2-list-and-create-todos-in-memory.patch
+  s_46dff147598575::t_1e5c32e8cb316e 1-94
+fixtures/todo-app/history/0004-TODO-3-get-a-todo-by-id-404-for-unknown-ids.patch
+  s_46dff147598575::t_7243b98c619378 1-24
+fixtures/todo-app/history/0005-TODO-4-update-and-delete-todos.patch
+  s_46dff147598575::t_49a15bff939390 1-52
+fixtures/todo-app/history/0006-TODO-5-validate-todo-titles.patch
+  s_46dff147598575::t_c33fea39308ee5 1-121
+fixtures/todo-app/history/0007-TODO-6-tests-for-the-todo-routes.patch
+  s_46dff147598575::t_29575779e226cd 1-89
+fixtures/todo-app/history/0008-TODO-7-filter-todos-by-done-status.patch
+  s_46dff147598575::t_f64085b6b35be3 1-59
+fixtures/todo-app/history/0009-TODO-8-persist-todos-to-a-JSON-file.patch
+  s_46dff147598575::t_e9711a7363a1b2 1-53
+fixtures/todo-app/history/0010-TODO-9-write-the-data-file-atomically.patch
+  s_46dff147598575::t_e80ad34c14b2b6 1-29
+fixtures/todo-app/history/0011-TODO-10-reject-unknown-fields-in-request-bodies.patch
+  s_46dff147598575::t_be42ec34297f90 1-41
+fixtures/todo-app/history/0012-TODO-11-consistent-JSON-error-bodies.patch
+  s_46dff147598575::t_9e32e3eee00839 1-37
+fixtures/todo-app/history/0013-TODO-12-add-priority-low-medium-high.patch
+  s_46dff147598575::t_e749e6c6fc4ccd 1-72
+fixtures/todo-app/history/0015-TODO-14-search-by-title.patch
+  s_46dff147598575::t_a136ed09519686 1-32
+fixtures/todo-app/history/0016-TODO-15-PATCH-must-not-accept-an-empty-title.patch
+  s_46dff147598575::t_0ebc6c7b28729c 1-45
+fixtures/todo-app/history/0019-TODO-18-home-grown-lint-script.patch
+  s_46dff147598575::t_622b5e3b8034eb 1-65
+fixtures/todo-app/history/0021-TODO-20-listen-on-a-unix-socket-when-SOCKET-is-set.patch
+  s_46dff147598575::t_1101dde5cbc769 1-35
+fixtures/todo-app/history/0022-TODO-21-graceful-shutdown-on-SIGTERM.patch
+  s_46dff147598575::t_f0b96f541dbad4 1-16
+fixtures/todo-app/history/0025-TODO-24-malformed-JSON-gives-400-not-500.patch
+  s_46dff147598575::t_c221f508c691bd 1-25
+fixtures/todo-app/history/0031-TODO-29-document-the-API-in-the-README.patch
+  s_46dff147598575::t_8596279a252d72 1-50
+fixtures/todo-app/history/0035-TODO-32-roadmap-for-2027.patch
+  s_46dff147598575::t_fd489cbca2e69a 1-22
+fixtures/todo-app/history/0037-TODO-34-JSON-404-for-unknown-routes.patch
+  s_46dff147598575::t_2f17faacb451f4 1-33
+fixtures/todo-app/history/0038-TODO-35-deploy-notes-production-runs-with-TZ-America.patch
+  s_46dff147598575::t_d09739fcc8c393 1-19
+fixtures/todo-app/history/0040-TODO-37-store-round-trip-tests.patch
+  s_46dff147598575::t_9446995ef54a66 1-40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "be00d78bf4dabaa9296b1bfd0e080b033e248fc4",
+  "prompts": {},
+  "sessions": {
+    "s_46dff147598575": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5cd2f1ec-192c-45fd-b04b-32a61c4eb27e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ayush Agrawal <ayush.agr6394@gmail.com>"
+    }
+  }
+}
