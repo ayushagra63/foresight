@@ -1,0 +1,38 @@
+packages/cli/src/main.ts
+  s_0008847812e69c::t_169981538e3d96 4,6,8,19,24-25
+packages/timemachine/scripts/judge-labels.ts
+  s_0008847812e69c::t_ccbddcc1fc84dc 69
+  s_0008847812e69c::t_a8c62b3c74d190 79
+  s_0008847812e69c::t_73305939dc9e4c 1-68,70-78,80-104
+docs/decisions.md
+  s_0008847812e69c::t_920e9b772a5973 338-342
+  s_0008847812e69c::t_73f4f1505a295b 343-353
+packages/timemachine/src/backtest.ts
+  s_0008847812e69c::t_05d45843c1d6e3 16,140,158-159,193-204,226
+  s_0008847812e69c::t_df75f7fb8982e1 124-139,141-157,160-164,208
+packages/cli/src/tm-backtest.ts
+  s_0008847812e69c::t_cee96a58ad0940 1-101
+packages/cli/test/tm-backtest.test.ts
+  s_0008847812e69c::t_4405059e23aff7 1-6,8-59,67-81
+  s_0008847812e69c::t_350e1cc9f15192 7,60-66
+packages/cli/package.json
+  s_0008847812e69c::t_5308374ed05b4e 13-15
+pnpm-lock.yaml
+  s_0008847812e69c::t_278be3cc35d530 29-34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9608c9ca1d32a6b7357cf44f28d0f632e003e3eb",
+  "prompts": {},
+  "sessions": {
+    "s_0008847812e69c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07e65af4-e9bb-43ce-94fd-bd732d753669",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ayush Agrawal <355318651+ayushagra63@users.noreply.github.com>"
+    }
+  }
+}
