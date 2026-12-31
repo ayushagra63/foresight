@@ -307,3 +307,31 @@ batch whose estimate exceeds the remaining budget stops at C3.
   "related" (forecast: "Show due dates in the requesting user's time zone"). F2 had no match (closest: "Sort by
   priority, and by updatedAt"). The acceptance bar is unchanged; the recording is kept outside the repo until it
   passes, so the default suite stays green.
+
+## D20. The judge grades intent, not spec compatibility; the fixture miss is measured over runs (2026-12-31)
+
+- **Finding:** the judge's "strong" said "one pull request could satisfy both". The judge read that as "the
+  real PR satisfies the forecast's criteria", so it graded interface compatibility instead of intent. On F2 it
+  called "sort by priority, ties by id" strong (it misses the due-date tiebreak that defines F2) and called "sort by
+  priority, then by due date" related (it put the tiebreak in `sort=priority` instead of `sort=priority,due`). It was
+  also noisy: two near-identical pairs got different tiers.
+- **Decision:** "strong" now means what the brief asks (5.4 step 5, "same change intent?"): the forecast anticipates
+  what the real change is for, including the part that sets it apart; wording, API syntax, names and small details
+  do not matter. A forecast that covers only a clearly smaller part is "related". "Related" needs the same
+  feature, not just a shared entity, field or file. Still to do: validate the judge on human-labelled pairs (D5);
+  until then it is not trusted on its own.
+- **Forecaster prompt:** consequence tickets now include the new field combined with existing fields, list options
+  and cross-cutting concerns. Tickets are one coherent intent of one or two developer-days, not thin slices and
+  not bundles. The wording is generic on purpose: it must not name the fixture's answers.
+- **Measurement** (`packages/timemachine/scripts/measure-fixture.ts`; 3 fresh runs per prompt, every forecast
+  graded by the same final judge; $5.04 in total):
+
+  | | F1 strong | F2 strong | F4 strong |
+  | --- | --- | --- | --- |
+  | old prompt | 3/3 | 0/3 | 0/3 |
+  | new prompt | 3/3 | 2/3 | 0/3 |
+
+- **F4 is still a real forecaster gap.** Every run writes time-zone tickets, but as narrow slices (per-request zone,
+  server-zone round trip, "due today" in a zone). None is the whole per-user feature. The acceptance bar is
+  unchanged. Re-recording until one run passes would be best-of-N, so the committed cassette will be the first
+  live run after the change that is meant to fix F4.

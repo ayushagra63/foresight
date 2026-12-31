@@ -90,11 +90,16 @@ export async function matchForecasts(forecasts: Matchable[], reals: RealChange[]
 }
 
 export const JUDGE_SYSTEM = [
-  "You compare a forecast software ticket with a real change that happened later.",
+  "You compare a forecast software ticket with a real change that happened later, to decide whether the",
+  "forecast anticipated that change. Judge intent and behavior, not the exact interface.",
   "Grade the pair in one of three tiers:",
-  '- "strong": the same change intent; one pull request could satisfy both, even if the wording differs.',
-  '- "related": the same feature or area, but a different intent or a clearly different scope.',
-  '- "rejected": not the same work.',
+  '- "strong": the same change intent. The forecast anticipates what the real change is for, including the part',
+  "  that sets it apart from nearby work; a developer who had built the forecast would have built most of the",
+  "  real change. Differences in wording, API syntax, parameter or field names, error codes and small details",
+  "  do not matter, and neither do extras in the forecast.",
+  '- "related": the same feature or user-facing capability, but a different intent, or the forecast covers only',
+  "  a clearly smaller or different part of the real change. Sharing an entity, a field or a file is not enough.",
+  '- "rejected": different work, even when it touches the same entity or field.',
   'Answer with JSON only: {"tier":"strong"|"related"|"rejected","why":"<one sentence>"}',
 ].join("\n");
 
