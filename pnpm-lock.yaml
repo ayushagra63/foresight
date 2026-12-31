@@ -26,6 +26,12 @@ importers:
       '@foresight/core':
         specifier: workspace:*
         version: link:../core
+      '@foresight/runner':
+        specifier: workspace:*
+        version: link:../runner
+      '@foresight/timemachine':
+        specifier: workspace:*
+        version: link:../timemachine
 
   packages/core:
     dependencies:

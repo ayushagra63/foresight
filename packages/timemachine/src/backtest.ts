@@ -13,7 +13,7 @@ import { appendEvent } from "@foresight/core";
 import { areaProfile, changedFiles, changesOf, familyPrior, git, mineHistory, readCommits, type MineOptions } from "@foresight/history";
 import { clusterBootstrap, fitIsotonic, reliabilityBins } from "@foresight/stats";
 import { forecast } from "./forecaster.ts";
-import { matchForecasts, type Judge, type RealChange } from "./match.ts";
+import { matchForecasts, type Judge, type RealChange, type Tier } from "./match.ts";
 import type { ForecastModel } from "./model.ts";
 
 const DAY = 86_400_000;
@@ -121,6 +121,47 @@ export interface BacktestOptions {
   minCommits?: number;
 }
 
+/** Freeze the repo at a cutoff and work out today's change and its area; no model calls. */
+export function prepareCutoff(repo: string, c: Cutoff, i: number, workDir: string, mine?: MineOptions) {
+  const frozenDir = freezeAt(repo, c.sha, resolve(workDir, `${String(i).padStart(2, "0")}-${c.sha.slice(0, 10)}`));
+  const h = mineHistory(frozenDir, mine ?? {});
+  const headCommit = h.commits[0]!;
+  const changeCommits = headCommit.tickets.length ? h.commits.filter((x) => x.tickets[0] === headCommit.tickets[0]) : [headCommit];
+  const diff = [...changeCommits].reverse().map((x) => git(frozenDir, ["show", "--format=", "--no-color", "--no-renames", x.sha])).join("\n");
+  const scope = changedFiles(diff);
+  const profile = areaProfile(h, scope);
+  const area = [...profile.scope, ...profile.neighbors.map((n) => n.path)];
+  return { frozenDir, h, headCommit, diff, scope, profile, area };
+}
+
+export interface BacktestPlan {
+  cutoffs: { date: string; sha: string; change: string; area: number; real: Record<string, number> }[];
+  forecasts: number;
+  /** Upper bound: every real change in the longest horizon sends k candidates to the judge (pairs are judged once). */
+  maxJudgeCalls: number;
+  estimateUsd: number;
+}
+
+/** Rough per-call costs for the estimate (observed on the fixture, rounded up). */
+export const COST_PER_CALL = { forecast: 0.3, judge: 0.03 } as const;
+
+/** What a backtest would do and an upper-bound cost, without any model call. */
+export function planBacktest(o: Omit<BacktestOptions, "model" | "judge" | "ledgerPath" | "seed">): BacktestPlan {
+  const horizons = o.horizons ?? [90, 180];
+  const k = o.k ?? 5;
+  const cs = cutoffs(o.repo, { everyDays: o.everyDays ?? 60, spanDays: o.spanDays ?? 730, horizonDays: Math.max(...horizons), ...(o.minCommits ? { minCommits: o.minCommits } : {}) });
+  const rows: BacktestPlan["cutoffs"] = [];
+  let judgeCalls = 0;
+  cs.forEach((c, i) => {
+    const { headCommit, area } = prepareCutoff(o.repo, c, i, o.workDir, o.mine);
+    const real: Record<string, number> = {};
+    for (const hz of horizons) real[String(hz)] = realChanges(o.repo, c.sha, c.date, hz, area).length;
+    judgeCalls += real[String(Math.max(...horizons))]! * k;
+    rows.push({ date: c.date, sha: c.sha, change: headCommit.subject, area: area.length, real });
+  });
+  return { cutoffs: rows, forecasts: cs.length, maxJudgeCalls: judgeCalls, estimateUsd: cs.length * COST_PER_CALL.forecast + judgeCalls * COST_PER_CALL.judge };
+}
+
 export const TARGETS = { semanticHitRate: 0.5, areaTop3: 0.6 } as const;
 
 interface Pairs { date: number; p: number[]; y: (0 | 1)[] }
@@ -149,17 +190,22 @@ export async function backtest(o: BacktestOptions): Promise<BacktestReport> {
   const reports: CutoffReport[] = [];
   const pairsBy = new Map<number, Pairs[]>(horizons.map((h) => [h, []]));
   let costUsd = 0;
+  // A real change inside the short horizon is also inside the long one: judge each pair once.
+  const verdicts = new Map<string, Promise<{ tier: Tier; costUsd: number }>>();
+  const judge: Judge = {
+    judge(req) {
+      const key = JSON.stringify([req.forecast, req.real.id, req.real.subject, req.real.body]);
+      const hit = verdicts.get(key);
+      if (hit) return hit.then((r) => ({ tier: r.tier, costUsd: 0 }));
+      const p = o.judge.judge(req);
+      verdicts.set(key, p);
+      return p;
+    },
+  };
 
   for (let i = 0; i < cs.length; i++) {
     const c = cs[i]!;
-    const frozenDir = freezeAt(o.repo, c.sha, resolve(o.workDir, `${String(i).padStart(2, "0")}-${c.sha.slice(0, 10)}`));
-    const h = mineHistory(frozenDir, o.mine ?? {});
-    const headCommit = h.commits[0]!;
-    const changeCommits = headCommit.tickets.length ? h.commits.filter((x) => x.tickets[0] === headCommit.tickets[0]) : [headCommit];
-    const diff = [...changeCommits].reverse().map((x) => git(frozenDir, ["show", "--format=", "--no-color", "--no-renames", x.sha])).join("\n");
-    const scope = changedFiles(diff);
-    const profile = areaProfile(h, scope);
-    const area = [...profile.scope, ...profile.neighbors.map((n) => n.path)];
+    const { frozenDir, h, headCommit, diff, scope, profile, area } = prepareCutoff(o.repo, c, i, o.workDir, o.mine);
 
     const f = await forecast({
       profile, prior: familyPrior(h, profile, { horizonDays: Math.min(...horizons) }), model: o.model,
@@ -177,7 +223,7 @@ export async function backtest(o: BacktestOptions): Promise<BacktestReport> {
 
     for (const hz of horizons) {
       const reals = realChanges(o.repo, c.sha, c.date, hz, area);
-      const matches = f.ok ? await matchForecasts(f.tickets, reals, o.judge, { k: o.k ?? 5 }) : [];
+      const matches = f.ok ? await matchForecasts(f.tickets, reals, judge, { k: o.k ?? 5 }) : [];
       for (const m of matches) { costUsd += m.costUsd; rep.costUsd += m.costUsd; }
 
       // Area top-3: for every later commit with 2+ files, query each file's top-3 co-change partners.

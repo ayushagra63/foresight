@@ -10,7 +10,9 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@foresight/core": "workspace:*"
+    "@foresight/core": "workspace:*",
+    "@foresight/runner": "workspace:*",
+    "@foresight/timemachine": "workspace:*"
   },
   "bin": {
     "foresight": "./src/main.ts"

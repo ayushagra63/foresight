@@ -335,3 +335,19 @@ batch whose estimate exceeds the remaining budget stops at C3.
   server-zone round trip, "due today" in a zone). None is the whole per-user feature. The acceptance bar is
   unchanged. Re-recording until one run passes would be best-of-N, so the committed cassette will be the first
   live run after the change that is meant to fix F4.
+- **Pre-registered (before the run):** one more general rule, "a roadmap item arrives as the whole feature its
+  users would ask for, not its smallest slice". It gets 3 fresh runs (label `roadmap`). Run `roadmap-1` is the only
+  cassette candidate: if it gives F1, F2 and F4 strong, it becomes `fixtures/todo-app/cassettes/m3-forecast/`;
+  if not, no cassette is committed, whatever runs 2 and 3 show. No further prompt rounds against the fixture
+  until the judge is validated on human labels.
+- **Result of the pre-registered run (2026-12-31, $1.84):** F1 strong 3/3, F2 0/3, F4 0/3. `roadmap-1` failed on F4, so
+  no cassette is committed. The rule did not help and was removed. In all 9 live runs, every time-zone forecast was
+  stateless (a zone per request, or server-zone safety). The real F4 adds a stored per-user setting, `GET`/`PUT
+  /settings`, but the app has no users, accounts or settings, and nothing in the history or roadmap points at
+  one. Whether F4 can be forecast from these inputs at all is a question for the human. The bar stays as it is.
+- **The judge is still noisy at the F2 boundary.** It called "sort by priority, with due date as the tie-breaker"
+  strong in two runs and related in a third. A single judge call per pair is not stable enough. Next steps:
+  measure agreement on the 30 labelled pairs (`scripts/judge-labels.ts`), then consider a majority vote over
+  several judge samples.
+- **`tm backtest` judges each forecast/real pair once across horizons.** A change inside 90 days is also inside
+  180. On the fixture this cuts judge calls from 255 to 105.
