@@ -82,6 +82,14 @@ const TICKET = /\b([A-Z][A-Z0-9]*-\d+)\b/g;
 const HASH_TICKET = /(?:^|[\s(])#(\d+)\b/g;
 const NOT_TICKETS = new Set(["UTF", "ISO", "SHA", "RFC", "HTTP", "TLS", "SSL", "ES", "ECMA", "MD", "UTC", "GMT", "IPV", "X", "Y", "Z", "V"]);
 
+const BOT_AUTHOR = /\[bot\]$|^(?:dependabot|renovate|greenkeeper|github-actions)\b/i;
+const VERSION_ONLY = /^(?:chore\(release\):?\s*|release:?\s+|version\s+)?v?\d+\.\d+\.\d+\S*$/i;
+
+/** Bot commits and bare version releases: nobody files a ticket for these, so backtests leave them out. */
+export function isHousekeeping(c: { author: string; subject: string }): boolean {
+  return BOT_AUTHOR.test(c.author.trim()) || VERSION_ONLY.test(c.subject.trim());
+}
+
 export function isTestPath(p: string): boolean {
   return TEST_PATH.test(p);
 }

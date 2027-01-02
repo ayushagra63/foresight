@@ -351,3 +351,23 @@ batch whose estimate exceeds the remaining budget stops at C3.
   several judge samples.
 - **`tm backtest` judges each forecast/real pair once across horizons.** A change inside 90 days is also inside
   180. On the fixture this cuts judge calls from 255 to 105.
+
+## D21. Backtest repos, and housekeeping commits left out (2027-01-02, before any backtest result)
+
+- **Repos:** commander.js, hono and fastify (public, chosen by the lead at Ayush's request; none of Ayush's own
+  code). All three put an issue or PR number in nearly every commit, so commits group into tickets. Rejected:
+  bubbletea and click (few ids, so every small commit counts as a ticket: estimates about $50), ky (same), ofetch
+  (47 commits in two years), zustand (fits the budget, but most cutoffs land on chores and docs).
+- **Housekeeping is not a ticket.** `isHousekeeping` (history/mine.ts): a bot author (`[bot]`, dependabot,
+  renovate, greenkeeper, github-actions) or a subject that is only a version (`4.7.8`, `Release 8.3.3`,
+  `chore(release): v1.2.3`). Cutoffs land on the last non-housekeeping commit before their date, and
+  housekeeping is left out of real changes and of the area top-3 queries. Before this, 76 of commander.js's 173
+  recent commits were dependency bumps that counted as future tickets, and hono cutoffs landed on release
+  commits. Mining (priors and co-change rules) is unchanged.
+- **Plans with the rule:** commander.js up to $12.45, hono $10.20, fastify $10.80 (defaults: 10 cutoffs, 90 and
+  180 days). Each is under the $15 budget.
+- **Known limit:** these repos are public and popular, so the models may have seen their later history in
+  training. The leak guard covers inputs only; read hit rates on these repos as an upper bound.
+- **Daily batches (Ayush):** at most $7 of model runs a day. Day 1 (2027-01-02) spent $5.96 and was stopped
+  partway: forecasts commander.js 4, hono 5, fastify 5 of 10 each, every call in the cassette. Later days resume
+  one repo at a time with `--cassette` and `--budget` set to what is left of the day (replays cost nothing).

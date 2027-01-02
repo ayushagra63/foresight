@@ -3,14 +3,15 @@
 // 2. freeze the repo at each cutoff (only the cutoff's ancestors: no later commits, refs, tags, reflog or
 //    objects), so nothing the forecaster reads can come from the future;
 // 3. mine and forecast on the frozen copy, and write the forecast to the ledger *before* any judging;
-// 4. collect the real changes that touched the area in (T0, T0 + horizon];
+// 4. collect the real changes that touched the area in (T0, T0 + horizon], leaving out bot commits and bare
+//    version releases (isHousekeeping); cutoffs skip them too;
 // 5. match (retrieval + judge, three tiers, D5), and score area top-3 co-change (D6) and the prior's Brier
 //    score, calibrated out of sample (only on cutoffs whose horizon ended before the one being scored).
 
 import { mkdirSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { appendEvent } from "@foresight/core";
-import { areaProfile, changedFiles, changesOf, familyPrior, git, mineHistory, readCommits, type MineOptions } from "@foresight/history";
+import { areaProfile, changedFiles, changesOf, familyPrior, git, isHousekeeping, mineHistory, readCommits, type MineOptions } from "@foresight/history";
 import { clusterBootstrap, fitIsotonic, reliabilityBins } from "@foresight/stats";
 import { forecast } from "./forecaster.ts";
 import { matchForecasts, type Judge, type RealChange, type Tier } from "./match.ts";
@@ -26,7 +27,10 @@ export function cutoffs(repo: string, o: { everyDays?: number; spanDays?: number
   const out: Cutoff[] = [];
   for (let t = head - span * DAY; t + horizon * DAY <= head; t += every * DAY) {
     const date = new Date(t).toISOString();
-    const sha = git(repo, ["rev-list", "-1", `--before=${date}`, "HEAD"]).trim();
+    // The cutoff is the last commit a person made for a ticket: a version bump or a bot's dependency update
+    // is not a change anyone would forecast from.
+    const sha = git(repo, ["log", "-n", "200", "--no-merges", `--before=${date}`, "--format=%H%x1f%aN%x1f%s", "HEAD"])
+      .split("\n").map((l) => l.split("\x1f")).find(([h, author, subject]) => h && !isHousekeeping({ author: author ?? "", subject: subject ?? "" }))?.[0];
     if (!sha) continue;
     if (Number(git(repo, ["rev-list", "--count", sha]).trim()) < minCommits) continue;
     out.push({ date, sha });
@@ -54,7 +58,7 @@ export function realChanges(repo: string, cutoffSha: string, cutoffDate: string,
   const inArea = new Set(area);
   const future = readCommits(repo, [`${cutoffSha}..HEAD`]).filter((c) => {
     const t = Date.parse(c.date);
-    return t > t0 && t <= t1;
+    return t > t0 && t <= t1 && !isHousekeeping(c);
   });
   const out: RealChange[] = [];
   for (const g of changesOf([...future].reverse())) {
@@ -231,7 +235,7 @@ export async function backtest(o: BacktestOptions): Promise<BacktestReport> {
       let queries = 0, withSuggestions = 0, hits = 0;
       for (const fc of readCommits(o.repo, [`${c.sha}..HEAD`])) {
         const t = Date.parse(fc.date);
-        if (t <= t0 || t > t1) continue;
+        if (t <= t0 || t > t1 || isHousekeeping(fc)) continue;
         const files = new Set(fc.files.map((x) => x.path));
         if (files.size < 2 || files.size > (o.mine?.maxFilesPerCommit ?? 30)) continue;
         for (const file of files) {
